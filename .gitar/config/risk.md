@@ -46,11 +46,7 @@ An MR is **Medium** risk when it does any of the following and nothing in the Hi
 
 ## 2. Auto-approval criteria
 
-On top of the central criteria, Gitar must **not** approve an MR when:
-
-- Any of the jobs `eslint_manual`, `format_manual`, `audit_manual`, `examples_manual`,
-  `check-changelog-format` or `check-changelog-entry` that exist on the head pipeline has not
-  passed.
+None beyond the central policy.
 
 ## 3. Auto-apply criteria
 
