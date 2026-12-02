@@ -23,13 +23,18 @@ An MR is **High** risk when it does any of the following:
   `isFreeAccountAuthKey` in `src/utils.ts`), the `Authorization` or `User-Agent` header,
   retries, backoff, timeouts, proxy handling or cancellation in `src/client.ts`, or the
   separate client for pre-signed upload and download URLs.
-- Adds or removes a runtime dependency in `dependencies` of `package.json`.
+- Adds, removes or updates a runtime dependency in `dependencies` of `package.json`. It changes
+  what users of the published package install.
 - Changes what is published to npm: `name`, `files`, `main` or `types` in `package.json`, the
   build settings in `tsconfig.json`, the release config `.releaserc.mjs`, or the
   `publish to NPM` job in `.gitlab-ci.yml`.
 - Adds an internal hostname, internal URL, chat channel or person's name to a file that does
   not already contain internal references. This repository is mirrored to a public GitHub
   repository.
+- Changes `.auto-approve.yaml` or `renovate.json5`. They decide which merge requests
+  bots approve or merge without a review.
+- Cuts a release: it updates the version numbers in the files that `.bumpversion.toml` lists,
+  or moves the `[Unreleased]` section of `CHANGELOG.md`.
 
 ### Medium risk
 
@@ -37,11 +42,12 @@ An MR is **Medium** risk when it does any of the following and nothing in the Hi
 
 - Changes production logic under `src/**` in a backwards-compatible way, for example a new
   method, a new option or a new response field.
-- Adds or removes a dev dependency in `devDependencies` of `package.json`, or changes
-  `scripts` in `package.json`.
+- Adds, removes or updates a dev dependency in `devDependencies` of `package.json` or in
+  `package-lock.json`, or changes `scripts` in `package.json`.
 - Changes the lint, format or test setup: `.eslintrc.js`, `.prettierrc`, `.prettierignore`,
   `jest.config.js`, `jest.setup.js`, `tsconfig-eslint.json`.
-- Changes `.gitlab-ci.yml` or `.github/workflows/**` outside the `publish to NPM` job.
+- Changes `.gitlab-ci.yml` or `.github/workflows/**` outside the `publish to NPM` job, including
+  a removed, skipped or weakened check.
 - Changes more than 10 files or 400 lines under `src/**`.
 
 ## 2. Auto-approval criteria
