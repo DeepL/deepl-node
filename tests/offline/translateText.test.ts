@@ -515,7 +515,9 @@ describe('DeepLClient.translateText', () => {
 
             await expect(call).rejects.toThrow(deepl.CustomizationsConflictError);
             await expect(call).rejects.toThrow(deepl.ArgumentError);
-            await expect(call).rejects.toThrow(new RegExp(`\\b${name}\\b`));
+            await expect(call).rejects.toThrow(
+                new Error(`Specify either ${name} or customizations, not both.`),
+            );
             expect(scope.isDone()).toBe(false);
             nock.cleanAll();
         },

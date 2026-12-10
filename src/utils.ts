@@ -539,8 +539,7 @@ export function checkCustomizationsConflict(options?: TranslateTextOptions) {
     for (const name of CUSTOMIZATIONS_CONFLICTS) {
         if (options[name] !== undefined && options[name] !== null) {
             throw new CustomizationsConflictError(
-                `customizations cannot be combined with the ${name} option; ` +
-                    'set the value inside customizations instead.',
+                `Specify either ${name} or customizations, not both.`,
             );
         }
     }
