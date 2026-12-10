@@ -97,6 +97,7 @@ import {
 } from './parsing';
 import {
     buildTranslationBody,
+    checkCustomizationsConflict,
     checkLanguageCode,
     checkStatusCode,
     csvDictionaryToJson,
@@ -456,6 +457,7 @@ export class DeepLClient {
         targetLang: TargetLanguageCodeInput,
         options?: TranslateTextOptions,
     ): Promise<T extends string ? TextResult : TextResult[]> {
+        checkCustomizationsConflict(options);
         const body = buildTranslationBody(
             sourceLang,
             targetLang,

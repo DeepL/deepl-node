@@ -201,6 +201,8 @@ export interface TranslateTextOptions extends BaseRequestOptions {
      * using the given v2 glossary or given multilingual glossary.
      *
      * Cannot be combined with `glossaryIds`.
+     * @deprecated Use {@link TranslationCustomizations.glossaryIds} via `customizations` instead. Will be
+     * removed in the next major version.
      */
     glossary?: GlossaryId | GlossaryInfo | MultilingualGlossaryInfo;
 
@@ -212,11 +214,15 @@ export interface TranslateTextOptions extends BaseRequestOptions {
      * Without `sourceLang`, DeepL detects the source language and uses the
      * glossary's dictionary for the detected language pair. Cannot be combined
      * with the singular `glossary` option.
+     * @deprecated Use {@link TranslationCustomizations.glossaryIds} via `customizations` instead. Will be
+     * removed in the next major version.
      */
     glossaryIds?: Array<GlossaryId | GlossaryInfo | MultilingualGlossaryInfo>;
 
     /** Specifies the ID of a style rule to use with translation, or
      * a StyleRuleInfo object as returned by getAllStyleRules().
+     * @deprecated Use {@link TranslationCustomizations.styleRule} via `customizations` instead. Will be
+     * removed in the next major version.
      */
     styleRule?: StyleId | StyleRuleInfo;
 
@@ -224,16 +230,23 @@ export interface TranslateTextOptions extends BaseRequestOptions {
      * as returned by getStyleProfile(). The style profile applies its linked glossaries, style
      * rule lists and translation memories; a component that does not fit the language pair is
      * left out. Cannot be combined with the glossary, style rule, translation memory or custom
-     * instructions options; the API rejects such requests.
+     * instructions options; the API rejects such requests. Cannot be combined with
+     * `customizations`.
      */
     styleProfile?: string | StyleProfile;
 
     /** Specifies the ID of a translation memory to use with translation, or
      * a TranslationMemoryInfo object as returned by listTranslationMemories().
+     * @deprecated Use {@link TranslationCustomizations.translationMemories} via `customizations` instead. Will be
+     * removed in the next major version.
      */
     translationMemory?: TranslationMemoryId | TranslationMemoryInfo;
 
-    /** Specifies the minimum similarity threshold (0 to 100) for translation memory matches. */
+    /**
+     * Specifies the minimum similarity threshold (0 to 100) for translation memory matches.
+     * @deprecated Use {@link TranslationCustomizations.translationMemories} via `customizations` instead. Will be
+     * removed in the next major version.
+     */
     translationMemoryThreshold?: number;
 
     /** Type of tags to parse before translation, options are 'html' and 'xml'. */
@@ -266,8 +279,60 @@ export interface TranslateTextOptions extends BaseRequestOptions {
     /**
      * List of custom instructions to guide the translation. Maximum 10 instructions,
      * each with a maximum length of 300 characters.
+     * @deprecated Use {@link TranslationCustomizations.customInstructions} via `customizations` instead. Will be
+     * removed in the next major version.
      */
     customInstructions?: string[];
+
+    /**
+     * Customizations to apply to the translation: glossaries, a style rule, custom instructions,
+     * translation memories and example documents. Only the fields that are set are sent; an empty
+     * object is sent as `{}`. Cannot be combined with `glossary`, `glossaryIds`, `styleRule`,
+     * `styleProfile`, `translationMemory`, `translationMemoryThreshold` or `customInstructions`:
+     * translateText() then throws a CustomizationsConflictError before sending a request.
+     */
+    customizations?: TranslationCustomizations;
+}
+
+/**
+ * What happens to a text when a glossary in `customizations.glossaryIds` has no dictionary for its
+ * language pair: 'fail' (the API default) rejects the request, 'skip' translates the text without
+ * that glossary.
+ */
+export type OnNoMatch = 'fail' | 'skip' | (string & Record<never, never>);
+
+/** A translation memory to use in {@link TranslationCustomizations.translationMemories}. */
+export interface TranslationMemoryCustomization {
+    /** ID of the translation memory, or a TranslationMemoryInfo object. */
+    translationMemory: TranslationMemoryId | TranslationMemoryInfo;
+    /**
+     * Minimum similarity threshold (50 to 100, the API default is 75) for matches. One threshold
+     * applies to all translation memories: set it on the first entry or give every entry the
+     * same value.
+     */
+    threshold?: number;
+}
+
+/**
+ * The `customizations` of {@link TranslateTextOptions}. Field limits and values are checked by the
+ * API, not by this library.
+ */
+export interface TranslationCustomizations {
+    /**
+     * Up to 5 glossaries, as IDs, GlossaryInfo or MultilingualGlossaryInfo objects. Glossaries are
+     * applied in the order given, with the first matching term taking precedence.
+     */
+    glossaryIds?: Array<GlossaryId | GlossaryInfo | MultilingualGlossaryInfo>;
+    /** ID of a style rule, or a StyleRuleInfo object as returned by getAllStyleRules(). */
+    styleRule?: StyleId | StyleRuleInfo;
+    /** Up to 10 custom instructions, each with a maximum length of 300 characters. */
+    customInstructions?: string[];
+    /** Up to 5 translation memories; the API applies the best match across all of them. */
+    translationMemories?: TranslationMemoryCustomization[];
+    /** IDs of example documents to guide the translation. */
+    exampleDocumentIds?: string[];
+    /** What happens when a glossary has no dictionary for the language pair; glossaries only. */
+    onNoMatch?: OnNoMatch;
 }
 
 /**
@@ -899,6 +964,33 @@ export interface TextResult {
      * The tag handling version used, present when tag handling was requested.
      */
     readonly tagHandlingVersion?: TagHandlingVersion;
+
+    /**
+     * How the requested customizations were applied to this text; present only when the request
+     * triggers it, e.g. `customizations.onNoMatch` together with glossaries, or several
+     * translation memories.
+     */
+    readonly customizations?: TextResultCustomizations;
+}
+
+/** The per-text `customizations` of a {@link TextResult}. Every field is optional. */
+export interface TextResultCustomizations {
+    /**
+     * IDs of the glossaries applied to this text; empty if every glossary was skipped. Returned
+     * when the request sets `customizations.onNoMatch` together with glossaries.
+     */
+    readonly glossaryIds?: string[];
+    /** Translation memories of the request that were left out for this text. */
+    readonly skippedTranslationMemories?: SkippedTranslationMemory[];
+    /** True if the translation memories were too large to search in full. */
+    readonly translationMemorySearchCapped?: boolean;
+}
+
+/** A translation memory that was left out of a translation. */
+export interface SkippedTranslationMemory {
+    readonly translationMemoryId?: string;
+    /** Why it was left out, e.g. 'not_found' or 'language_pair_not_supported'. */
+    readonly reason?: string;
 }
 
 /**

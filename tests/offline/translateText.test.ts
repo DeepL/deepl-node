@@ -448,6 +448,161 @@ describe('DeepLClient.translateText', () => {
         },
     );
 
+    it('sends every customizations field, with references as IDs and as objects', async () => {
+        expectTranslateBody({
+            ...baseBody,
+            customizations: {
+                glossary_ids: ['g-1', 'g-2', 'g-3'],
+                style_rule_id: 'style-1',
+                custom_instructions: ['Be brief'],
+                translation_memories: [{ id: 'tm-1', threshold: 80 }, { id: 'tm-2' }],
+                example_document_ids: ['ex-1'],
+                on_no_match: 'skip',
+            },
+        });
+
+        await makeDeeplClient().translateText('abc', null, 'de', {
+            customizations: {
+                glossaryIds: [
+                    'g-1',
+                    <deepl.GlossaryInfo>{ glossaryId: 'g-2' },
+                    <deepl.MultilingualGlossaryInfo>{ glossaryId: 'g-3' },
+                ],
+                styleRule: <deepl.StyleRuleInfo>{ styleId: 'style-1' },
+                customInstructions: ['Be brief'],
+                translationMemories: [
+                    { translationMemory: 'tm-1', threshold: 80 },
+                    {
+                        translationMemory: <deepl.TranslationMemoryInfo>{
+                            translationMemoryId: 'tm-2',
+                        },
+                    },
+                ],
+                exampleDocumentIds: ['ex-1'],
+                onNoMatch: 'skip',
+            },
+        });
+    });
+
+    it('sends only the set customizations fields, and an empty customizations as {}', async () => {
+        expectTranslateBody({ ...baseBody, customizations: { custom_instructions: ['Be brief'] } });
+        expectTranslateBody({ ...baseBody, customizations: {} });
+        const client = makeDeeplClient();
+
+        await client.translateText('abc', null, 'de', {
+            customizations: { customInstructions: ['Be brief'] },
+        });
+        await client.translateText('abc', null, 'de', { customizations: {} });
+    });
+
+    it.each([
+        ['glossary', { glossary: 'g-1' }],
+        ['glossaryIds', { glossaryIds: ['g-1'] }],
+        ['styleRule', { styleRule: 'style-1' }],
+        ['styleProfile', { styleProfile: 'sp-1' }],
+        ['translationMemory', { translationMemory: 'tm-1' }],
+        ['translationMemoryThreshold', { translationMemoryThreshold: 80 }],
+        ['customInstructions', { customInstructions: ['Be brief'] }],
+    ])(
+        'throws CustomizationsConflictError for customizations with %s, before any request',
+        async (name, options) => {
+            const scope = nock(serverUrl).post('/v2/translate').reply(200, translation);
+
+            const call = makeDeeplClient().translateText('abc', null, 'de', {
+                ...options,
+                customizations: {},
+            });
+
+            await expect(call).rejects.toThrow(deepl.CustomizationsConflictError);
+            await expect(call).rejects.toThrow(deepl.ArgumentError);
+            await expect(call).rejects.toThrow(new RegExp(`\\b${name}\\b`));
+            expect(scope.isDone()).toBe(false);
+            nock.cleanAll();
+        },
+    );
+
+    it('parses the customizations of each translation', async () => {
+        expectTranslateBody(
+            { ...baseBody, text: ['a', 'b'] },
+            {
+                translations: [
+                    {
+                        detected_source_language: 'EN',
+                        text: 'A',
+                        billed_characters: 1,
+                        customizations: {
+                            glossary_ids: ['g-1'],
+                            skipped_translation_memories: [
+                                { translation_memory_id: 'tm-1', reason: 'not_found' },
+                            ],
+                            translation_memory_search_capped: true,
+                        },
+                    },
+                    {
+                        detected_source_language: 'EN',
+                        text: 'B',
+                        billed_characters: 1,
+                        customizations: { glossary_ids: [] },
+                    },
+                ],
+            },
+        );
+
+        const results = await makeDeeplClient().translateText(['a', 'b'], null, 'de');
+
+        expect(results[0].customizations).toEqual({
+            glossaryIds: ['g-1'],
+            skippedTranslationMemories: [{ translationMemoryId: 'tm-1', reason: 'not_found' }],
+            translationMemorySearchCapped: true,
+        });
+        expect(results[1].customizations?.glossaryIds).toEqual([]);
+    });
+
+    it('parses missing customizations fields as undefined', async () => {
+        expectTranslateBody(
+            { ...baseBody, text: ['a', 'b', 'c'] },
+            {
+                translations: [
+                    { detected_source_language: 'EN', text: 'A', billed_characters: 1 },
+                    {
+                        detected_source_language: 'EN',
+                        text: 'B',
+                        billed_characters: 2,
+                        customizations: {},
+                    },
+                    {
+                        detected_source_language: 'FR',
+                        text: 'C',
+                        billed_characters: 3,
+                        customizations: { skipped_translation_memories: [{}] },
+                    },
+                ],
+            },
+        );
+
+        const results = await makeDeeplClient().translateText(['a', 'b', 'c'], null, 'de');
+
+        expect(
+            results.map(({ text, detectedSourceLang, billedCharacters }) => ({
+                text,
+                detectedSourceLang,
+                billedCharacters,
+            })),
+        ).toEqual([
+            { text: 'A', detectedSourceLang: 'en', billedCharacters: 1 },
+            { text: 'B', detectedSourceLang: 'en', billedCharacters: 2 },
+            { text: 'C', detectedSourceLang: 'fr', billedCharacters: 3 },
+        ]);
+        expect(results[0].customizations).toBeUndefined();
+        expect(results[1].customizations?.glossaryIds).toBeUndefined();
+        expect(results[1].customizations?.skippedTranslationMemories).toBeUndefined();
+        expect(results[1].customizations?.translationMemorySearchCapped).toBeUndefined();
+        const skipped = results[2].customizations?.skippedTranslationMemories;
+        expect(skipped).toHaveLength(1);
+        expect(skipped?.[0].translationMemoryId).toBeUndefined();
+        expect(skipped?.[0].reason).toBeUndefined();
+    });
+
     it('throws DeepLError when the response is not valid JSON', async () => {
         nock(serverUrl).post('/v2/translate').reply(200, 'not json');
 

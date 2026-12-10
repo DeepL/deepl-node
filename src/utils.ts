@@ -8,6 +8,7 @@ import {
     ArgumentError,
     AuthorizationError,
     ConnectionError,
+    CustomizationsConflictError,
     DeepLError,
     DocumentNotReadyError,
     NotFoundError,
@@ -32,6 +33,7 @@ import {
     StyleRuleInfo,
     TranslationMemoryId,
     TranslationMemoryInfo,
+    TranslationCustomizations,
 } from './types';
 
 const logger = loglevel.getLogger('deepl');
@@ -514,6 +516,80 @@ export function setStyleAndTranslationMemoryOptions(
     }
 }
 
+/** The text options that cannot be combined with `customizations`, in the order they are checked. */
+const CUSTOMIZATIONS_CONFLICTS = [
+    'glossary',
+    'glossaryIds',
+    'styleRule',
+    'styleProfile',
+    'translationMemory',
+    'translationMemoryThreshold',
+    'customInstructions',
+] as const;
+
+/**
+ * Throws a CustomizationsConflictError, naming the first conflicting option, if `customizations`
+ * is set together with an option it replaces or with `styleProfile`. A null option is unset.
+ * @private
+ */
+export function checkCustomizationsConflict(options?: TranslateTextOptions) {
+    if (options?.customizations === undefined || options.customizations === null) {
+        return;
+    }
+    for (const name of CUSTOMIZATIONS_CONFLICTS) {
+        if (options[name] !== undefined && options[name] !== null) {
+            throw new CustomizationsConflictError(
+                `customizations cannot be combined with the ${name} option; ` +
+                    'set the value inside customizations instead.',
+            );
+        }
+    }
+}
+
+/**
+ * Converts the customizations to the `customizations` JSON object, with only the set fields.
+ * Values are sent as given; the API checks their limits.
+ * @private
+ */
+function customizationsToJson(customizations: TranslationCustomizations): Record<string, unknown> {
+    const json: Record<string, unknown> = {};
+    const { glossaryIds, styleRule, customInstructions, translationMemories } = customizations;
+    if (glossaryIds !== undefined && glossaryIds !== null) {
+        json.glossary_ids = glossaryIds.map((glossary) =>
+            isString(glossary) ? glossary : glossary.glossaryId,
+        );
+    }
+    if (styleRule !== undefined && styleRule !== null) {
+        json.style_rule_id = isString(styleRule) ? styleRule : styleRule.styleId;
+    }
+    if (customInstructions !== undefined && customInstructions !== null) {
+        json.custom_instructions = [...customInstructions];
+    }
+    if (translationMemories !== undefined && translationMemories !== null) {
+        json.translation_memories = translationMemories.map(({ translationMemory, threshold }) => {
+            const entry: Record<string, unknown> = {
+                id: isString(translationMemory)
+                    ? translationMemory
+                    : translationMemory.translationMemoryId,
+            };
+            if (threshold !== undefined && threshold !== null) {
+                entry.threshold = threshold;
+            }
+            return entry;
+        });
+    }
+    if (
+        customizations.exampleDocumentIds !== undefined &&
+        customizations.exampleDocumentIds !== null
+    ) {
+        json.example_document_ids = [...customizations.exampleDocumentIds];
+    }
+    if (customizations.onNoMatch !== undefined && customizations.onNoMatch !== null) {
+        json.on_no_match = customizations.onNoMatch;
+    }
+    return json;
+}
+
 /**
  * Validates and sets text options in the JSON request body.
  * @param body JSON request body.
@@ -563,6 +639,9 @@ export function validateAndSetTextOptions(
     setStyleAndTranslationMemoryOptions(body, options);
     if (options.customInstructions !== undefined && options.customInstructions.length > 0) {
         body.custom_instructions = [...options.customInstructions];
+    }
+    if (options.customizations !== undefined && options.customizations !== null) {
+        body.customizations = customizationsToJson(options.customizations);
     }
 }
 

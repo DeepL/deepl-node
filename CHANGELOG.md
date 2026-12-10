@@ -5,6 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `customizations` text translation option (`TranslationCustomizations`): the
+  glossaries, style rule, custom instructions, translation memories (several,
+  as `TranslationMemoryCustomization` entries with an optional threshold) and
+  example documents to use, plus `onNoMatch` (type `OnNoMatch`: `'fail'` or
+  `'skip'`) to decide what happens when a glossary has no dictionary for the
+  language pair. Sent as the `customizations` object of the request.
+- `TextResult.customizations` (`TextResultCustomizations`): the glossaries
+  applied to the text, the skipped translation memories
+  (`SkippedTranslationMemory`) and whether the translation memory search was
+  capped.
+- `CustomizationsConflictError`, an `ArgumentError` thrown by `translateText()`
+  before any request when `customizations` is combined with `glossary`,
+  `glossaryIds`, `styleRule`, `styleProfile`, `translationMemory`,
+  `translationMemoryThreshold` or `customInstructions`.
+
+### Deprecated
+- The text translation options `glossary`, `glossaryIds`, `styleRule`,
+  `translationMemory`, `translationMemoryThreshold` and `customInstructions`: use
+  `customizations` instead. They keep working unchanged and will be removed in the
+  next major version. The document translation options are not deprecated.
 
 ## [2.0.1] - 2026-12-07
 ### Fixed

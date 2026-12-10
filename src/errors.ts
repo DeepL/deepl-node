@@ -94,3 +94,10 @@ export class NotFoundError extends DeepLError {}
 export class DocumentNotReadyError extends DeepLError {}
 
 export class ArgumentError extends DeepLError {}
+
+/**
+ * Thrown by translateText() before any request when `customizations` is set together with
+ * `glossary`, `glossaryIds`, `styleRule`, `styleProfile`, `translationMemory`,
+ * `translationMemoryThreshold` or `customInstructions`. The message names the conflicting option.
+ */
+export class CustomizationsConflictError extends ArgumentError {}

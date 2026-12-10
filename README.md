@@ -147,6 +147,18 @@ following properties:
   unless the `modelType` option is specified.
 - `tagHandlingVersion` is the tag handling version used (for example `'v2'`), or
   `undefined` unless the `tagHandling` option is specified.
+- `customizations` reports how the requested `customizations` were applied to
+  this text, or is `undefined` unless the request triggers it. Every field is
+  optional:
+  - `glossaryIds`: the IDs of the glossaries applied to this text; an empty
+    array means every glossary was skipped. Returned when the request sets
+    `customizations.onNoMatch` together with glossaries.
+  - `skippedTranslationMemories`: the translation memories left out for this
+    text, each with `translationMemoryId` and `reason` (for example
+    `'not_found'` or `'language_pair_not_supported'`). Returned when the request
+    lists several translation memories.
+  - `translationMemorySearchCapped`: `true` if the translation memories were too
+    large to search in full.
 
 ```javascript
 // Translate text into a target language, in this case, French:
@@ -193,14 +205,44 @@ console.log(await deeplClient.translateText('How are you?', null, 'de', { formal
     - `'default'`: use default formality.
     - `'prefer_less'`: use informal language if available, otherwise default.
     - `'prefer_more'`: use formal, more polite language if available, otherwise default.
--   `glossary`: specifies a glossary to use with translation, either as a string
+-   `customizations`: the glossaries, style rule, custom instructions, translation
+    memories and example documents to use with translation, as an object with these
+    optional fields. Only the fields you set are sent. The API checks the limits.
+    -   `glossaryIds`: up to 5 glossaries, as an array of glossary ID strings,
+        `MultilingualGlossaryInfo`, or `GlossaryInfo` objects. Glossaries are applied in
+        the order given, with the first matching term taking precedence.
+    -   `styleRule`: a style rule, either as a string containing the style rule ID, or a
+        `StyleRuleInfo` as returned by `getAllStyleRules()`.
+    -   `customInstructions`: up to 10 instructions to customize the translation, each
+        with a maximum of 300 characters (see `customInstructions` below for the
+        supported target languages and model type).
+    -   `translationMemories`: up to 5 translation memories, as an array of
+        `{ translationMemory, threshold? }` objects. `translationMemory` is a translation
+        memory ID string or a `TranslationMemoryInfo`; `threshold` (50 to 100, default 75)
+        is the minimum matching percentage. One threshold applies to all: set it on the
+        first entry or give every entry the same value. The best match across all
+        translation memories is used.
+    -   `exampleDocumentIds`: an array of example document IDs.
+    -   `onNoMatch`: what happens to a text when a glossary in `glossaryIds` has no
+        dictionary for its language pair: `'fail'` (the API default) rejects the
+        request, `'skip'` translates the text without that glossary. It affects
+        glossaries only.
+
+    `customizations` cannot be combined with `glossary`, `glossaryIds`, `styleRule`,
+    `styleProfile`, `translationMemory`, `translationMemoryThreshold` or
+    `customInstructions`: `translateText()` then throws a `CustomizationsConflictError`
+    (an `ArgumentError`) before sending a request.
+-   `glossary` (deprecated, use `customizations.glossaryIds` instead): specifies a
+    glossary to use with translation, either as a string
     containing the glossary ID, or a `MultilingualGlossaryInfo`/`GlossaryInfo` as returned by
     `getMultilingualGlossary()`/`getGlossary()`.
--   `glossaryIds`: specifies up to 5 glossaries to use with translation, as an array of
+-   `glossaryIds` (deprecated, use `customizations.glossaryIds` instead): specifies up
+    to 5 glossaries to use with translation, as an array of
     glossary ID strings, `MultilingualGlossaryInfo`, or `GlossaryInfo` objects. Glossaries are
     applied in the order given, with the first matching term taking precedence. Cannot be
     combined with the singular `glossary` option.
--   `styleRule`: specifies a style rule to use with translation, either as a string
+-   `styleRule` (deprecated, use `customizations.styleRule` instead): specifies a style
+    rule to use with translation, either as a string
     containing the style rule ID, or a `StyleRuleInfo` as returned by `getAllStyleRules()`.
 -   `styleProfile`: specifies a style profile to use with translation, either as a
     string containing the style profile ID, or a `StyleProfile` as returned by
@@ -208,18 +250,22 @@ console.log(await deeplClient.translateText('How are you?', null, 'de', { formal
     translation memories; a component that does not fit the language pair is left out.
     Does not require `sourceLang`. Cannot be combined with `glossary`, `glossaryIds`,
     `styleRule`, `translationMemory`, `translationMemoryThreshold` or
-    `customInstructions`; the API rejects such requests.
--   `translationMemory`: specifies a translation memory to use with translation,
+    `customInstructions`; the API rejects such requests. Cannot be combined with
+    `customizations` either.
+-   `translationMemory` (deprecated, use `customizations.translationMemories`
+    instead): specifies a translation memory to use with translation,
     either as a string containing the translation memory ID, or a
     `TranslationMemoryInfo` as returned by `listTranslationMemories()`.
--   `translationMemoryThreshold`: a number from 0 to 100 that specifies the
+-   `translationMemoryThreshold` (deprecated, use `customizations.translationMemories`
+    instead): a number from 0 to 100 that specifies the
     minimum matching percentage for translation memory matches. We recommend
     a minimum threshold of 75%.
 -   `context`: specifies additional context to influence translations, that is not
     translated itself. Characters in the `context` parameter are not counted toward billing.
     See the [API documentation][api-docs-context-param] for more information and
     example usage.
--   `customInstructions`: an array of instructions to customize the translation behavior.
+-   `customInstructions` (deprecated, use `customizations.customInstructions`
+    instead): an array of instructions to customize the translation behavior.
     Up to 10 custom instructions can be specified, each with a maximum of 300 characters.
     Important: The target language must be `de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `zh`
     or any variants of these languages.
@@ -461,7 +507,7 @@ const resultWithGlossary = await deeplClient.translateText(
     'The artist was awarded a prize.',
     'en',
     'de',
-    { glossary },
+    { customizations: { glossaryIds: [glossary] } },
 );
 console.log(resultWithGlossary.text); // 'Der Maler wurde mit einem Gewinn ausgezeichnet.'
 // Without using a glossary would give:  'Der Künstler wurde mit einem Preis ausgezeichnet.'
@@ -1007,11 +1053,11 @@ await deeplClient.deleteTranslationMemory('YOUR_TM_ID');
 
 #### Using a translation memory in translations
 
-Pass the `translationMemory` option to `translateText()` to apply a translation
-memory during translation. You can provide either the translation memory ID as a
-string, or a `TranslationMemoryInfo` object returned by
-`listTranslationMemories()`. Optionally, use `translationMemoryThreshold` to
-control the minimum similarity for matches.
+Pass translation memories in `customizations.translationMemories` to
+`translateText()` to apply them during translation. For each, you can provide
+either the translation memory ID as a string, or a `TranslationMemoryInfo` object
+returned by `listTranslationMemories()`. Optionally, use `threshold` to control
+the minimum similarity for matches.
 
 ```typescript
 // Using a translation memory ID
@@ -1019,7 +1065,7 @@ const result = await deeplClient.translateText(
     'Hello, world!',
     'en',
     'de',
-    { translationMemory: 'YOUR_TM_ID' },
+    { customizations: { translationMemories: [{ translationMemory: 'YOUR_TM_ID' }] } },
 );
 ```
 
@@ -1031,8 +1077,9 @@ const result = await deeplClient.translateText(
     'en',
     'de',
     {
-        translationMemory: translationMemories[0],
-        translationMemoryThreshold: 80,
+        customizations: {
+            translationMemories: [{ translationMemory: translationMemories[0], threshold: 80 }],
+        },
     },
 );
 ```

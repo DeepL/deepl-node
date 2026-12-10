@@ -12,6 +12,7 @@ import {
     Language,
     SourceGlossaryLanguageCode,
     TextResult,
+    TextResultCustomizations,
     TargetGlossaryLanguageCode,
     UsageDetail,
     Usage,
@@ -289,6 +290,38 @@ interface TextResultApiResponse {
     billed_characters: number;
     model_type_used?: string;
     tag_handling_version?: unknown;
+    customizations?: TextResultCustomizationsApiResponse | null;
+}
+
+/**
+ * Type used during JSON parsing of the per-text customizations of a text translation result.
+ * Every key is optional.
+ * @private
+ */
+interface TextResultCustomizationsApiResponse {
+    glossary_ids?: string[] | null;
+    skipped_translation_memories?: Array<{
+        translation_memory_id?: string | null;
+        reason?: string | null;
+    }> | null;
+    translation_memory_search_capped?: boolean | null;
+}
+
+function parseTextResultCustomizations(
+    customizations: TextResultCustomizationsApiResponse | null | undefined,
+): TextResultCustomizations | undefined {
+    if (customizations === undefined || customizations === null) {
+        return undefined;
+    }
+    return {
+        glossaryIds: customizations.glossary_ids ?? undefined,
+        skippedTranslationMemories:
+            customizations.skipped_translation_memories?.map((skipped) => ({
+                translationMemoryId: skipped.translation_memory_id ?? undefined,
+                reason: skipped.reason ?? undefined,
+            })) ?? undefined,
+        translationMemorySearchCapped: customizations.translation_memory_search_capped ?? undefined,
+    };
 }
 
 /**
@@ -789,6 +822,7 @@ export function parseTextResultArray(json: string): TextResult[] {
                 billedCharacters: translation.billed_characters,
                 modelTypeUsed: translation.model_type_used,
                 tagHandlingVersion: parseOptionalString(translation.tag_handling_version),
+                customizations: parseTextResultCustomizations(translation.customizations),
             };
         });
     } catch (error) {
