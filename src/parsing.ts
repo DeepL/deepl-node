@@ -48,6 +48,8 @@ import {
     CustomTagUsage,
     CustomTagUsageBreakdown,
     CustomTagUsageReport,
+    LanguagePairUsage,
+    LanguagePairUsageReport,
     DeveloperKey,
     KeyUsage,
 } from './types';
@@ -1508,6 +1510,26 @@ interface CustomTagUsageReportApiResponse {
     };
 }
 
+interface LanguagePairUsageApiResponse {
+    source_language?: string;
+    target_language?: string;
+    api_key?: string;
+    api_key_label?: string;
+    usage_date?: string;
+    usage?: AdminUsageBreakdownApiResponse;
+}
+
+interface LanguagePairUsageReportApiResponse {
+    language_pair_usage_report?: {
+        group_by?: string[];
+        aggregate_by?: string;
+        start_date?: string;
+        end_date?: string;
+        next_page?: number | null;
+        language_pair_usages?: LanguagePairUsageApiResponse[];
+    };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -1697,6 +1719,49 @@ export function parseCustomTagUsageReport(json: string): CustomTagUsageReport {
             endDate: parseOptionalUtcTimestamp(report.end_date),
             nextPage: typeof report.next_page === 'number' ? report.next_page : undefined,
             usage: recordList<CustomTagUsageApiResponse>(report.usage).map(parseCustomTagUsage),
+        };
+    } catch (error) {
+        if (error instanceof DeepLError) {
+            throw error;
+        }
+        throw new DeepLError(`Error parsing response JSON: ${error}`);
+    }
+}
+
+function parseLanguagePairUsage(obj: LanguagePairUsageApiResponse): LanguagePairUsage {
+    return {
+        sourceLanguage: stringOr(obj.source_language, ''),
+        targetLanguage: stringOr(obj.target_language, ''),
+        apiKey: isString(obj.api_key) ? obj.api_key : undefined,
+        apiKeyLabel: isString(obj.api_key_label) ? obj.api_key_label : undefined,
+        usageDate: parseOptionalUtcTimestamp(obj.usage_date),
+        usage: parseAdminUsageBreakdown(obj.usage),
+    };
+}
+
+/**
+ * Parses the given JSON string to a LanguagePairUsageReport object.
+ * @private
+ */
+export function parseLanguagePairUsageReport(json: string): LanguagePairUsageReport {
+    try {
+        const top: unknown = JSON.parse(json);
+        if (!isRecord(top)) {
+            throw new DeepLError('Usage analytics response is not a JSON object');
+        }
+        const parsed = (top as LanguagePairUsageReportApiResponse).language_pair_usage_report;
+        const report: NonNullable<
+            LanguagePairUsageReportApiResponse['language_pair_usage_report']
+        > = isRecord(parsed) ? parsed : {};
+        return {
+            groupBy: Array.isArray(report.group_by) ? report.group_by.filter(isString) : [],
+            aggregateBy: isString(report.aggregate_by) ? report.aggregate_by : undefined,
+            startDate: parseOptionalUtcTimestamp(report.start_date),
+            endDate: parseOptionalUtcTimestamp(report.end_date),
+            nextPage: typeof report.next_page === 'number' ? report.next_page : undefined,
+            languagePairUsages: recordList<LanguagePairUsageApiResponse>(
+                report.language_pair_usages,
+            ).map(parseLanguagePairUsage),
         };
     } catch (error) {
         if (error instanceof DeepLError) {

@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- Admin API: `getLanguagePairUsageAnalytics(startDate, endDate, groupBy?,
+  aggregateBy?, page?)` retrieves usage statistics per language pair. Added
+  `LanguagePairUsageReport`, `LanguagePairUsage` and `LanguagePairUsageGroupBy`
+  types; each entry's usage is an `AdminUsageBreakdown`.
 - `customizations` text translation option (`TranslationCustomizations`): the
   glossaries, style rule, custom instructions, translation memories (several,
   as `TranslationMemoryCustomization` entries with an optional threshold) and

@@ -1367,7 +1367,7 @@ Use the optional third parameter
 and day (`'key_and_day'`, see `keyAndDayUsages`); other strings are sent
 unchanged. The `groupBy` of the returned report
 is the raw string the API reports, for example `'keyAndDay'`. The `startDate` and
-`endDate` of both report types are `Date`s at UTC midnight. Usage breakdowns
+`endDate` of all report types are `Date`s at UTC midnight. Usage breakdowns
 contain the characters per product plus `speechToTextMinutes` and
 `speechToSpeechMinutes`. Fields the API leaves out of a report are `undefined`,
 never `0` or an empty breakdown: `totalUsage`, `startDate` and `endDate` of a
@@ -1403,6 +1403,34 @@ do {
     }
     page = report.nextPage;
 } while (page !== undefined);
+```
+
+`getLanguagePairUsageAnalytics()` returns a `LanguagePairUsageReport` with the
+usage per source and target language pair. The API accepts a start date no
+later than today (UTC) and at most 63 days in the past, and reports data up to
+the previous UTC day. Use the optional third parameter `groupBy` with `'key'`
+to split the usage by API key (`apiKey` and `apiKeyLabel` of each entry; keys
+no longer on the account appear as `'-'` and `'unknown'`), and the optional
+fourth parameter `aggregateBy` to choose between the whole period (`'period'`,
+the default) and per-day usage (`'day'`, see `usageDate`); other strings are
+sent unchanged. The `groupBy` of the returned report lists the grouping
+dimensions and is empty without grouping. Results are paginated like the
+custom tag report: pass `nextPage` as the optional fifth parameter `page`.
+Accounts without language pair-level data get an empty `languagePairUsages`.
+
+```javascript
+const report = await adminClient.getLanguagePairUsageAnalytics(
+    '2026-10-01',
+    '2026-10-14',
+    'key',
+    'day',
+);
+for (const pair of report.languagePairUsages) {
+    console.log(
+        `${pair.sourceLanguage}->${pair.targetLanguage} ${pair.apiKeyLabel}: ` +
+            `${pair.usage.totalCharacters}`,
+    );
+}
 ```
 
 ### Writing a Plugin

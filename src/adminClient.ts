@@ -9,6 +9,7 @@ import {
     parseCustomTagUsageReport,
     parseDeveloperKey,
     parseDeveloperKeyList,
+    parseLanguagePairUsageReport,
 } from './parsing';
 import {
     AdminUsageGroupBy,
@@ -22,6 +23,8 @@ import {
     DeepLAdminClientOptions,
     DeveloperKey,
     DeveloperKeyUsageLimitsUpdate,
+    LanguagePairUsageGroupBy,
+    LanguagePairUsageReport,
     RenameDeveloperKeyOptions,
     SetDeveloperKeyUsageLimitsOptions,
 } from './types';
@@ -128,6 +131,50 @@ export class DeepLAdminClient {
             signal: options?.signal,
         });
         return parseCustomTagUsageReport(content);
+    }
+
+    /**
+     * Retrieves usage statistics per source and target language pair within the given date range.
+     * Results are paginated: pass the `nextPage` value of a report as `page` to retrieve the
+     * following page. Dates are UTC calendar days and both the start and the end day are
+     * included. The API requires startDate to be no later than today (UTC) and at most 63 days in
+     * the past; data is available up to the previous UTC day. Accounts without language
+     * pair-level data receive an empty `languagePairUsages` list.
+     * @param startDate Start date of the report, as a 'YYYY-MM-DD' string such as '2025-09-29', or
+     *     as a Date. For a Date, the UTC date of that moment is sent, so local midnight in UTC+2
+     *     (2026-10-20T00:00+02:00) is sent as 2026-10-19.
+     * @param endDate End date of the report, in the same format as startDate.
+     * @param groupBy Optional grouping of the usage by API key ('key'); not sent if omitted.
+     * @param aggregateBy Optional aggregation over the whole period ('period', the API default) or
+     *     by day ('day'); not sent if omitted.
+     * @param page Optional page number, from the `nextPage` value of a previous report.
+     * @param options Optional `signal` to cancel the request, see {@link RequestOptions}.
+     * @throws {ArgumentError} If a date is an invalid Date or a string that is not a 'YYYY-MM-DD' date.
+     * @return Fulfills with a LanguagePairUsageReport.
+     */
+    async getLanguagePairUsageAnalytics(
+        startDate: Date | string,
+        endDate: Date | string,
+        groupBy?: LanguagePairUsageGroupBy,
+        aggregateBy?: CustomTagUsageAggregateBy,
+        page?: number,
+        options?: RequestOptions,
+    ): Promise<LanguagePairUsageReport> {
+        const data = DeepLAdminClient.dateRangeParams(startDate, endDate);
+        if (groupBy !== undefined) {
+            data.append('group_by', groupBy);
+        }
+        if (aggregateBy !== undefined) {
+            data.append('aggregate_by', aggregateBy);
+        }
+        if (page !== undefined) {
+            data.append('page', String(page));
+        }
+        const content = await this.request('GET', '/v2/admin/analytics/language-pairs', {
+            data,
+            signal: options?.signal,
+        });
+        return parseLanguagePairUsageReport(content);
     }
 
     /**

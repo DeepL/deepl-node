@@ -1554,6 +1554,13 @@ export type AdminUsageGroupBy = 'key' | 'key_and_day' | (string & Record<never, 
 export type CustomTagUsageAggregateBy = 'period' | 'day' | (string & Record<never, never>);
 
 /**
+ * Grouping of the `DeepLAdminClient.getLanguagePairUsageAnalytics()` report:
+ * - 'key': usage per language pair and API key.
+ * Other strings, such as a comma-separated list of dimensions, are sent unchanged.
+ */
+export type LanguagePairUsageGroupBy = 'key' | (string & Record<never, never>);
+
+/**
  * Options for `DeepLAdminClient.createDeveloperKey()`.
  */
 export interface CreateDeveloperKeyOptions extends BaseRequestOptions {
@@ -1705,4 +1712,46 @@ export interface CustomTagUsageReport {
     readonly nextPage?: number;
     /** Usage entries per custom tag. */
     readonly usage: CustomTagUsage[];
+}
+
+/**
+ * Usage of a single language pair in a language pair usage analytics report.
+ */
+export interface LanguagePairUsage {
+    /** Source language code, for example 'en'. */
+    readonly sourceLanguage: string;
+    /** Target language code, for example 'ja'. */
+    readonly targetLanguage: string;
+    /**
+     * Masked API key, defined only when grouped by 'key'; '-' for keys no longer on the account.
+     */
+    readonly apiKey?: string;
+    /**
+     * Label of the API key, defined only when grouped by 'key'; 'unknown' for keys no longer on
+     * the account.
+     */
+    readonly apiKeyLabel?: string;
+    /** Day of the usage, defined only when aggregated by 'day'. */
+    readonly usageDate?: Date;
+    /** Usage of the language pair. */
+    readonly usage: AdminUsageBreakdown;
+}
+
+/**
+ * Language pair usage analytics report for a date range, as returned by
+ * `DeepLAdminClient.getLanguagePairUsageAnalytics()`.
+ */
+export interface LanguagePairUsageReport {
+    /** Grouping dimensions reported by the API, for example ['key']; empty if not grouped. */
+    readonly groupBy: string[];
+    /** Aggregation reported by the API. */
+    readonly aggregateBy?: string;
+    /** First day of the report period, at UTC midnight; undefined if the API did not report it. */
+    readonly startDate?: Date;
+    /** Last day of the report period, at UTC midnight; undefined if the API did not report it. */
+    readonly endDate?: Date;
+    /** Page number to request the next page, or undefined if this is the last page. */
+    readonly nextPage?: number;
+    /** Usage entries per language pair; empty for accounts without language pair-level data. */
+    readonly languagePairUsages: LanguagePairUsage[];
 }

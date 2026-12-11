@@ -32,6 +32,20 @@ describe('DeepLAdminClient', () => {
         expect(Array.isArray(report.usage)).toBe(true);
     }, 15000);
 
+    it('sends GET /v2/admin/analytics/language-pairs and parses the report', async () => {
+        const report = await makeAdminClient().getLanguagePairUsageAnalytics(
+            weekAgo,
+            today,
+            'key',
+            'day',
+        );
+
+        expect(report.startDate).toBeDefined();
+        expect(report.endDate).toBeDefined();
+        expect(report.aggregateBy).toBe('day');
+        expect(Array.isArray(report.languagePairUsages)).toBe(true);
+    }, 15000);
+
     it(
         'sends the developer key requests: create, list, rename, set limits and deactivate',
         async () => {

@@ -164,6 +164,163 @@ describe('DeepLAdminClient', () => {
         expect(report.usage[0].usageDate).toEqual(new Date('2026-05-04T00:00:00Z'));
     });
 
+    it('sends only the dates for language pair usage analytics by default', async () => {
+        const scope = nock(serverUrl)
+            .get('/v2/admin/analytics/language-pairs')
+            .query((query) => {
+                expect(query).toEqual({ start_date: '2026-10-01', end_date: '2026-10-14' });
+                return true;
+            })
+            .reply(200, { language_pair_usage_report: { language_pair_usages: [] } });
+        const client = makeAdminClient();
+
+        await client.getLanguagePairUsageAnalytics('2026-10-01', '2026-10-14');
+
+        expect(scope.isDone()).toBe(true);
+    });
+
+    it('gets language pair usage analytics grouped by key and day', async () => {
+        nock(serverUrl, { reqheaders: { authorization: 'DeepL-Auth-Key k:adm' } })
+            .get('/v2/admin/analytics/language-pairs')
+            .query({
+                start_date: '2026-10-01',
+                end_date: '2026-10-14',
+                group_by: 'key',
+                aggregate_by: 'day',
+                page: '2',
+            })
+            .reply(200, {
+                language_pair_usage_report: {
+                    group_by: ['key'],
+                    aggregate_by: 'day',
+                    start_date: '2026-10-01T00:00:00',
+                    end_date: '2026-10-14T00:00:00',
+                    next_page: null,
+                    language_pair_usages: [
+                        {
+                            source_language: 'en',
+                            target_language: 'ja',
+                            api_key: '6909****92c8',
+                            api_key_label: 'Production key',
+                            usage_date: '2026-10-02T00:00:00Z',
+                            usage: {
+                                total_characters: 120400,
+                                text_translation_characters: 100000,
+                                document_translation_characters: 20400,
+                                text_improvement_characters: 0,
+                                speech_to_text_minutes: 0,
+                                speech_to_speech_minutes: 0,
+                            },
+                        },
+                        {
+                            source_language: 'en',
+                            target_language: 'ja',
+                            api_key: '-',
+                            api_key_label: 'unknown',
+                            usage_date: '2026-10-02T00:00:00Z',
+                            usage: {
+                                total_characters: 250,
+                                text_translation_characters: 250,
+                                document_translation_characters: 0,
+                                text_improvement_characters: 0,
+                                speech_to_text_minutes: 0,
+                                speech_to_speech_minutes: 0,
+                            },
+                        },
+                    ],
+                },
+            });
+        const client = makeAdminClient();
+
+        const report = await client.getLanguagePairUsageAnalytics(
+            '2026-10-01',
+            '2026-10-14',
+            'key',
+            'day',
+            2,
+        );
+
+        expect(report.groupBy).toEqual(['key']);
+        expect(report.aggregateBy).toBe('day');
+        expect(report.startDate).toEqual(new Date('2026-10-01T00:00:00Z'));
+        expect(report.endDate).toEqual(new Date('2026-10-14T00:00:00Z'));
+        expect(report.nextPage).toBeUndefined();
+        expect(report.languagePairUsages).toHaveLength(2);
+        expect(report.languagePairUsages[0]).toEqual({
+            sourceLanguage: 'en',
+            targetLanguage: 'ja',
+            apiKey: '6909****92c8',
+            apiKeyLabel: 'Production key',
+            usageDate: new Date('2026-10-02T00:00:00Z'),
+            usage: {
+                totalCharacters: 120400,
+                textTranslationCharacters: 100000,
+                documentTranslationCharacters: 20400,
+                textImprovementCharacters: 0,
+                speechToTextMinutes: 0,
+                speechToSpeechMinutes: 0,
+            },
+        });
+        expect(report.languagePairUsages[1].apiKey).toBe('-');
+        expect(report.languagePairUsages[1].apiKeyLabel).toBe('unknown');
+    });
+
+    it('parses language pair usage totals over the period without grouping', async () => {
+        nock(serverUrl)
+            .get('/v2/admin/analytics/language-pairs')
+            .query(true)
+            .reply(200, {
+                language_pair_usage_report: {
+                    aggregate_by: 'period',
+                    start_date: '2026-10-01T00:00:00',
+                    end_date: '2026-10-14T00:00:00',
+                    next_page: null,
+                    language_pair_usages: [
+                        {
+                            source_language: 'en',
+                            target_language: 'ja',
+                            usage: {
+                                total_characters: 120650,
+                                text_translation_characters: 100250,
+                                document_translation_characters: 20400,
+                                text_improvement_characters: 0,
+                                speech_to_text_minutes: 0,
+                                speech_to_speech_minutes: 0,
+                            },
+                        },
+                    ],
+                },
+            });
+        const client = makeAdminClient();
+
+        const report = await client.getLanguagePairUsageAnalytics('2026-10-01', '2026-10-14');
+
+        expect(report.groupBy).toEqual([]);
+        expect(report.aggregateBy).toBe('period');
+        expect(report.nextPage).toBeUndefined();
+        const item = report.languagePairUsages[0];
+        expect(item.sourceLanguage).toBe('en');
+        expect(item.targetLanguage).toBe('ja');
+        expect(item.apiKey).toBeUndefined();
+        expect(item.apiKeyLabel).toBeUndefined();
+        expect(item.usageDate).toBeUndefined();
+        expect(item.usage.totalCharacters).toBe(120650);
+    });
+
+    it('parses the next page of a language pair usage report', async () => {
+        nock(serverUrl)
+            .get('/v2/admin/analytics/language-pairs')
+            .query(true)
+            .reply(200, { language_pair_usage_report: { next_page: 2 } });
+        const client = makeAdminClient();
+
+        const report = await client.getLanguagePairUsageAnalytics('2026-10-01', '2026-10-14');
+
+        expect(report.nextPage).toBe(2);
+        expect(report.groupBy).toEqual([]);
+        expect(report.languagePairUsages).toEqual([]);
+    });
+
     it('leaves speechToSpeechMinutes undefined when the API omits it', async () => {
         const breakdown = { total_characters: 10, speech_to_text_minutes: 1.5 };
         nock(serverUrl)
