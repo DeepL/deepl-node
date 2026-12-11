@@ -30,6 +30,10 @@ import {
     StyleRuleInfo,
     CustomInstruction,
     TranslationMemoryInfo,
+    ExampleDocumentImport,
+    ExampleDocumentInfo,
+    ExampleDocumentJob,
+    ExampleDocumentJobResult,
     TranslationMemoryExport,
     TranslationMemoryImport,
     TranslationMemoryJob,
@@ -181,6 +185,55 @@ interface TranslationMemoryExportApiResponse {
     parameters?: {
         translation_memory_id?: string;
     };
+}
+
+/**
+ * Type used during JSON parsing of API response for example document info.
+ * @private
+ */
+interface ExampleDocumentInfoApiResponse {
+    example_document_id: string;
+    name: string;
+    source_language: string;
+    creation_time?: string;
+}
+
+/**
+ * Type used during JSON parsing of API response for listing example documents.
+ * @private
+ */
+interface ListExampleDocumentsApiResponse {
+    example_documents: ExampleDocumentInfoApiResponse[];
+}
+
+/**
+ * Type used during JSON parsing of API response for an example document job.
+ * @private
+ */
+interface ExampleDocumentJobApiResponse {
+    job_id: string;
+    product?: string;
+    operation?: string;
+    creation_time?: string;
+    updated_time?: string;
+    source_file?: {
+        content_type?: string;
+        content_length?: number;
+    };
+    parameters?: {
+        display_name?: string;
+    };
+    results?: {
+        status?: string;
+        status_metadata?: {
+            required_action?: string;
+        };
+        error?: {
+            message?: string;
+        };
+        example_document_id?: string;
+        skipped_chunk_count?: number;
+    }[];
 }
 
 /**
@@ -1245,6 +1298,90 @@ export function parseTranslationMemoryJob(json: string): TranslationMemoryJob {
             sourceContentLength: obj.source_file?.content_length,
             result,
             status,
+            done: () => isTranslationMemoryJobStatusDone(status),
+            ok: () => isTranslationMemoryJobStatusOk(status),
+        };
+    } catch (error) {
+        throw new DeepLError(`Error parsing response JSON: ${error}`);
+    }
+}
+
+/**
+ * Parses the given example document API response to an ExampleDocumentInfo object.
+ * @private
+ */
+function parseExampleDocumentInfo(doc: ExampleDocumentInfoApiResponse): ExampleDocumentInfo {
+    return {
+        exampleDocumentId: doc.example_document_id,
+        name: doc.name,
+        sourceLanguage: doc.source_language,
+        creationTime: parseOptionalTimestamp(doc.creation_time),
+    };
+}
+
+/**
+ * Parses the given JSON string to an ExampleDocumentInfo object.
+ * @private
+ */
+export function parseExampleDocumentInfoJson(json: string): ExampleDocumentInfo {
+    try {
+        return parseExampleDocumentInfo(JSON.parse(json) as ExampleDocumentInfoApiResponse);
+    } catch (error) {
+        throw new DeepLError(`Error parsing response JSON: ${error}`);
+    }
+}
+
+/**
+ * Parses the given JSON string to an array of ExampleDocumentInfo objects.
+ * @private
+ */
+export function parseExampleDocumentInfoList(json: string): ExampleDocumentInfo[] {
+    try {
+        const obj = JSON.parse(json) as ListExampleDocumentsApiResponse;
+        return obj.example_documents.map(parseExampleDocumentInfo);
+    } catch (error) {
+        throw new DeepLError(`Error parsing response JSON: ${error}`);
+    }
+}
+
+/**
+ * Parses the given JSON string to an ExampleDocumentImport object.
+ * @private
+ */
+export function parseExampleDocumentImport(json: string): ExampleDocumentImport {
+    // The create response has the same shape as the translation memory one.
+    return parseTranslationMemoryImport(json);
+}
+
+/**
+ * Parses the given JSON string to an ExampleDocumentJob object.
+ * @private
+ */
+export function parseExampleDocumentJob(json: string): ExampleDocumentJob {
+    try {
+        const obj = JSON.parse(json) as ExampleDocumentJobApiResponse;
+        const results: ExampleDocumentJobResult[] = (obj.results ?? []).map((result) => ({
+            status: result.status ?? '',
+            requiredAction: result.status_metadata?.required_action,
+            errorMessage: result.error?.message,
+            exampleDocumentId: result.example_document_id,
+            skippedChunkCount: result.skipped_chunk_count,
+        }));
+        const result = results[0];
+        const status = result?.status;
+        return {
+            jobId: obj.job_id,
+            operation: obj.operation ?? '',
+            product: obj.product ?? 'example_document',
+            results,
+            creationTime: parseOptionalTimestamp(obj.creation_time) ?? new Date(NaN),
+            updatedTime: parseOptionalTimestamp(obj.updated_time) ?? new Date(NaN),
+            displayName: obj.parameters?.display_name,
+            sourceContentType: obj.source_file?.content_type,
+            sourceContentLength: obj.source_file?.content_length,
+            result,
+            status,
+            exampleDocumentId: result?.exampleDocumentId,
             done: () => isTranslationMemoryJobStatusDone(status),
             ok: () => isTranslationMemoryJobStatusOk(status),
         };

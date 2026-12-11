@@ -222,7 +222,8 @@ console.log(await deeplClient.translateText('How are you?', null, 'de', { formal
         is the minimum matching percentage. One threshold applies to all: set it on the
         first entry or give every entry the same value. The best match across all
         translation memories is used.
-    -   `exampleDocumentIds`: an array of example document IDs.
+    -   `exampleDocumentIds`: example documents to guide the translation, as an array of
+        example document ID strings or `ExampleDocumentInfo` objects.
     -   `onNoMatch`: what happens to a text when a glossary in `glossaryIds` has no
         dictionary for its language pair: `'fail'` (the API default) rejects the
         request, `'skip'` translates the text without that glossary. It affects
@@ -1082,6 +1083,93 @@ const result = await deeplClient.translateText(
         },
     },
 );
+```
+
+### Example documents
+
+Example documents are sample documents whose style the translation follows. Only
+fully imported documents exist; their content cannot be retrieved.
+
+#### Importing an example document
+
+`importExampleDocumentFromFilepath()` imports a file as a new example document:
+it creates the import job, uploads the file, and waits for processing to finish.
+The file extension decides how the file is read (txt, docx, pptx, xlsx,
+htm/html, md, srt, xlf/xliff, pdf). The returned job carries the ID of the new
+example document as `exampleDocumentId`.
+
+```javascript
+const job = await deeplClient.importExampleDocumentFromFilepath('/path/to/newsletter.txt', {
+    displayName: 'Member newsletter',
+    timeoutMs: 300000,
+});
+console.log(`Created example document ${job.exampleDocumentId}`);
+```
+
+The input may also be a `Buffer` or `ReadStream`; then pass the `fileName`
+option (otherwise `displayName` is used as the file name). The options
+(`ImportExampleDocumentOptions`) are:
+
+-   `displayName`: name of the new example document; defaults to the file name.
+-   `contentType`: MIME type of the file; not declared when unset, and the file
+    is then uploaded as `'application/octet-stream'`.
+-   `fileName`: file name sent to the API; defaults to the base name of the path.
+-   `timeoutMs`: maximum time to wait for the import, in milliseconds.
+-   `extraBodyParameters`: extra fields added last to the JSON request body.
+
+A file path is read before any request is sent; a missing file rejects with an
+`ArgumentError`. Every other failure rejects with an `ExampleDocumentJobError`,
+which carries `error`, `jobId` and `job` exactly as `TranslationMemoryJobError`
+does (see [Importing a translation memory](#importing-a-translation-memory)).
+
+The three steps are also available separately: `createExampleDocumentImport()`
+(options `contentType`, `displayName` and `extraBodyParameters`) returns the
+upload URL, `uploadExampleDocumentFile()` uploads the file to it, and
+`getExampleDocumentJob()` and `waitUntilExampleDocumentJobDone()` report the
+status. They behave like their translation memory counterparts.
+
+```javascript
+const fileBuffer = await fs.promises.readFile('/path/to/newsletter.txt');
+const created = await deeplClient.createExampleDocumentImport('newsletter.txt', fileBuffer.length, {
+    displayName: 'Member newsletter',
+});
+await deeplClient.uploadExampleDocumentFile(created, fileBuffer);
+const job = await deeplClient.waitUntilExampleDocumentJobDone(created.jobId, {
+    timeoutMs: 300000,
+});
+```
+
+An `ExampleDocumentJob` has `result`, `status`, `exampleDocumentId`, `done()`
+and `ok()`. A completed result also has `skippedChunkCount`, the number of
+chunks the import skipped; a non-zero count does not mean the import failed.
+
+#### Listing, retrieving and deleting example documents
+
+`listExampleDocuments()` returns one page of example documents, newest first;
+pass `page` (0-indexed) and `pageSize` to page through them.
+`getExampleDocument()` and `deleteExampleDocument()` accept an example document
+ID or an `ExampleDocumentInfo` object. Deleting an already deleted document
+succeeds.
+
+```javascript
+const documents = await deeplClient.listExampleDocuments(0, 25);
+for (const document of documents) {
+    console.log(`${document.name} (${document.exampleDocumentId}, ${document.sourceLanguage})`);
+}
+const document = await deeplClient.getExampleDocument('YOUR_EXAMPLE_DOCUMENT_ID');
+await deeplClient.deleteExampleDocument(document);
+```
+
+#### Using an example document in translations
+
+Pass example documents in `customizations.exampleDocumentIds` to
+`translateText()`, as IDs or `ExampleDocumentInfo` objects.
+
+```typescript
+const document = await deeplClient.getExampleDocument('YOUR_EXAMPLE_DOCUMENT_ID');
+const result = await deeplClient.translateText('Hello, world!', 'en', 'de', {
+    customizations: { exampleDocumentIds: [document] },
+});
 ```
 
 ### Checking account usage

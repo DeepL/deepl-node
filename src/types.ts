@@ -117,6 +117,7 @@ export type ModelType =
 export type GlossaryId = string;
 export type StyleId = string;
 export type TranslationMemoryId = string;
+export type ExampleDocumentId = string;
 export type TagList = string | string[];
 
 /**
@@ -329,8 +330,11 @@ export interface TranslationCustomizations {
     customInstructions?: string[];
     /** Up to 5 translation memories; the API applies the best match across all of them. */
     translationMemories?: TranslationMemoryCustomization[];
-    /** IDs of example documents to guide the translation. */
-    exampleDocumentIds?: string[];
+    /**
+     * Example documents to guide the translation, as IDs or ExampleDocumentInfo objects as returned
+     * by listExampleDocuments().
+     */
+    exampleDocumentIds?: (ExampleDocumentId | ExampleDocumentInfo)[];
     /** What happens when a glossary has no dictionary for the language pair; glossaries only. */
     onNoMatch?: OnNoMatch;
 }
@@ -1325,6 +1329,119 @@ export interface ImportTranslationMemoryOptions
     /**
      * File name sent to the API, required when the input is a Buffer or stream unless displayName
      * is set (then used as the file name). Defaults to the base name of the input path.
+     */
+    fileName?: string;
+}
+
+/**
+ * Information about an example document. Only fully imported documents are listed; the content of
+ * an example document cannot be retrieved.
+ */
+export interface ExampleDocumentInfo {
+    readonly exampleDocumentId: ExampleDocumentId;
+    readonly name: string;
+    /** Language detected during the import; the document applies to translations into it. */
+    readonly sourceLanguage: string;
+    /** Undefined if the API did not provide the timestamp. */
+    readonly creationTime?: Date;
+}
+
+/**
+ * A newly created example document import job. The file must be uploaded to uploadUrl before
+ * expiresAt; processing starts automatically once the upload is detected.
+ */
+export interface ExampleDocumentImport {
+    readonly jobId: string;
+    readonly uploadUrl: string;
+    readonly expiresAt?: Date;
+}
+
+/**
+ * Status of an example document import job, one of 'awaiting_input', 'processing', 'completed',
+ * 'failed' or 'expired'.
+ */
+export type ExampleDocumentJobStatus =
+    | 'awaiting_input'
+    | 'processing'
+    | 'completed'
+    | 'failed'
+    | 'expired';
+
+/**
+ * The outcome of an example document import job.
+ */
+export interface ExampleDocumentJobResult {
+    /** One of ExampleDocumentJobStatus, or a status this library does not know yet. */
+    readonly status: ExampleDocumentJobStatus | (string & Record<never, never>);
+    /** Human-readable action the caller must take, set while the job waits on the caller. */
+    readonly requiredAction?: string;
+    /** Error description, set when the job failed. */
+    readonly errorMessage?: string;
+    /** ID of the example document created by a completed import. */
+    readonly exampleDocumentId?: string;
+    /** Number of chunks a completed import skipped; a non-zero value is not a failure. */
+    readonly skippedChunkCount?: number;
+}
+
+/**
+ * Status of an example document import job.
+ */
+export interface ExampleDocumentJob {
+    readonly jobId: string;
+    /** The job's operation; 'import' for every job today. */
+    readonly operation: string;
+    readonly product: string;
+    /** Results of the job; the API returns exactly one. */
+    readonly results: ExampleDocumentJobResult[];
+    /** Time the job was created. */
+    readonly creationTime: Date;
+    /** Time the job was last updated. */
+    readonly updatedTime: Date;
+    /** Display name the job assigns to the new example document. */
+    readonly displayName?: string;
+    /** MIME type declared for the job's file. */
+    readonly sourceContentType?: string;
+    /** Size in bytes declared for the job's file. */
+    readonly sourceContentLength?: number;
+    /** The entry of results (the API returns exactly one), or undefined if there is none. */
+    readonly result?: ExampleDocumentJobResult;
+    /** Status of result, or undefined if there is no result. */
+    readonly status?: ExampleDocumentJobStatus | (string & Record<never, never>);
+    /** ID of the example document created by the job, set once the import completed. */
+    readonly exampleDocumentId?: string;
+
+    /**
+     * True if the job completed successfully (status is 'completed'), otherwise false.
+     */
+    done(): boolean;
+
+    /**
+     * True if the job has not failed (status is not 'failed' or 'expired'), otherwise false. Note
+     * that while the job is in progress, this returns true.
+     */
+    ok(): boolean;
+}
+
+/**
+ * Options for {@link DeepLClient.createExampleDocumentImport}.
+ */
+export interface CreateExampleDocumentImportOptions extends BaseRequestOptions {
+    /** MIME type of the file, sent as source_file.content_type only when set. */
+    contentType?: string;
+    /** Name of the resulting example document; the API defaults to the file name. */
+    displayName?: string;
+}
+
+/**
+ * Options for {@link DeepLClient.importExampleDocumentFromFilepath}.
+ */
+export interface ImportExampleDocumentOptions
+    extends CreateExampleDocumentImportOptions,
+        WaitOptions {
+    /**
+     * File name sent to the API, required when the input is a Buffer or stream unless displayName
+     * is set (then used as the file name). Its extension decides how the file is read. Defaults to
+     * the base name of the input path.
      */
     fileName?: string;
 }

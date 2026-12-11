@@ -3,7 +3,7 @@
 // license that can be found in the LICENSE file.
 
 import { DocumentHandle } from './index';
-import { TranslationMemoryJob } from './types';
+import { ExampleDocumentJob, TranslationMemoryJob } from './types';
 
 export class DeepLError extends Error {
     public error?: Error;
@@ -78,6 +78,35 @@ export class TranslationMemoryJobError extends DeepLError {
     public readonly job?: TranslationMemoryJob;
 
     constructor(message: string, jobId?: string, job?: TranslationMemoryJob, error?: Error) {
+        super(message, error);
+        this.jobId = jobId;
+        this.job = job;
+        if (error instanceof DeepLError) {
+            this.httpStatusCode = error.httpStatusCode;
+            this.shouldRetry = error.shouldRetry;
+        }
+    }
+}
+
+/**
+ * Thrown by importExampleDocumentFromFilepath() for any failure except a missing input file
+ * (ArgumentError) and caller cancellation. The cause is in `error`; `httpStatusCode` and
+ * `shouldRetry` are copied from it when it is a DeepLError.
+ */
+export class ExampleDocumentJobError extends DeepLError {
+    /**
+     * ID of the import job, set as soon as the job was created; undefined if the failure happened
+     * before. Pass it to getExampleDocumentJob() or waitUntilExampleDocumentJobDone() to resume.
+     */
+    public readonly jobId?: string;
+
+    /**
+     * The last job status the helper fetched; undefined before the first status check, e.g.
+     * when the upload fails.
+     */
+    public readonly job?: ExampleDocumentJob;
+
+    constructor(message: string, jobId?: string, job?: ExampleDocumentJob, error?: Error) {
         super(message, error);
         this.jobId = jobId;
         this.job = job;

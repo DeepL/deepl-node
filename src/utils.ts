@@ -32,6 +32,8 @@ import {
     MultilingualGlossaryDictionaryEntries,
     StyleRuleInfo,
     TranslationMemoryId,
+    ExampleDocumentId,
+    ExampleDocumentInfo,
     TranslationMemoryInfo,
     TranslationCustomizations,
 } from './types';
@@ -581,7 +583,9 @@ function customizationsToJson(customizations: TranslationCustomizations): Record
         customizations.exampleDocumentIds !== undefined &&
         customizations.exampleDocumentIds !== null
     ) {
-        json.example_document_ids = [...customizations.exampleDocumentIds];
+        json.example_document_ids = customizations.exampleDocumentIds.map((exampleDocument) =>
+            isString(exampleDocument) ? exampleDocument : exampleDocument.exampleDocumentId,
+        );
     }
     if (customizations.onNoMatch !== undefined && customizations.onNoMatch !== null) {
         json.on_no_match = customizations.onNoMatch;
@@ -740,6 +744,25 @@ export function extractTranslationMemoryId(
         );
     }
     return translationMemoryId;
+}
+
+/**
+ * Returns the example document ID of an ID or ExampleDocumentInfo object.
+ * @throws {ArgumentError} If the ID is empty.
+ * @private
+ */
+export function extractExampleDocumentId(
+    exampleDocument: ExampleDocumentId | ExampleDocumentInfo,
+): ExampleDocumentId {
+    const exampleDocumentId = isString(exampleDocument)
+        ? exampleDocument
+        : exampleDocument?.exampleDocumentId;
+    if (!exampleDocumentId) {
+        throw new ArgumentError(
+            'exampleDocument should be an ExampleDocumentId (string) or an ExampleDocumentInfo object.',
+        );
+    }
+    return exampleDocumentId;
 }
 
 function createStatusCodeError(

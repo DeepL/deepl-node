@@ -46,6 +46,12 @@ import {
     CreateStyleRuleCustomInstructionOptions,
     UpdateStyleRuleCustomInstructionOptions,
     TranslationMemoryId,
+    ExampleDocumentId,
+    ExampleDocumentInfo,
+    ExampleDocumentImport,
+    ExampleDocumentJob,
+    CreateExampleDocumentImportOptions,
+    ImportExampleDocumentOptions,
     TranslationMemoryInfo,
     TranslationMemoryExport,
     TranslationMemoryImport,
@@ -86,6 +92,10 @@ import {
     parseStyleRuleInfo,
     parseCustomInstruction,
     parseTranslationMemoryExport,
+    parseExampleDocumentImport,
+    parseExampleDocumentInfoJson,
+    parseExampleDocumentInfoList,
+    parseExampleDocumentJob,
     parseTranslationMemoryImport,
     parseTranslationMemoryInfoJson,
     parseTranslationMemoryInfoList,
@@ -113,6 +123,7 @@ import {
     extractSpokenTermsId,
     extractStyleProfileId,
     extractTranslationMemoryId,
+    extractExampleDocumentId,
     isString,
     streamToBuffer,
     readErrorBody,
@@ -129,6 +140,7 @@ import {
     DocumentTranslationError,
     NotFoundError,
     TranslationMemoryJobError,
+    ExampleDocumentJobError,
 } from './errors';
 import { GlossaryEntries } from './glossaryEntries';
 import { IncomingMessage } from 'http';
@@ -178,6 +190,24 @@ function toTranslationMemoryJobError(
     const cause =
         error instanceof Error || util.types.isNativeError(error) ? (error as Error) : undefined;
     return new TranslationMemoryJobError(cause?.message ?? String(error), jobId, job, cause);
+}
+
+/**
+ * Wraps a failure of the example document file helper in an ExampleDocumentJobError. Caller
+ * cancellation is never wrapped.
+ */
+function toExampleDocumentJobError(
+    error: unknown,
+    jobId: string | undefined,
+    job: ExampleDocumentJob | undefined,
+    signal: AbortSignal | undefined,
+): unknown {
+    if (signal?.aborted || error instanceof ExampleDocumentJobError) {
+        return error;
+    }
+    const cause =
+        error instanceof Error || util.types.isNativeError(error) ? (error as Error) : undefined;
+    return new ExampleDocumentJobError(cause?.message ?? String(error), jobId, job, cause);
 }
 
 function spokenTermsEntriesToJson(entries: SpokenTermsEntries): Record<string, unknown> {
@@ -2213,25 +2243,52 @@ export class DeepLClient {
         options?: WaitOptions | number,
         onStatus?: (job: TranslationMemoryJob) => void,
     ): Promise<TranslationMemoryJob> {
+        return this.pollJobUntilDone(
+            'translation memory job',
+            (jobOrId, signal) => this.getTranslationMemoryJob(jobOrId, { signal }),
+            job,
+            options,
+            onStatus,
+        );
+    }
+
+    /**
+     * Polls a translation memory or example document job every 5 seconds until it is done or has
+     * failed; onStatus receives every job status received.
+     * @private
+     */
+    private async pollJobUntilDone<
+        T extends {
+            readonly jobId: string;
+            readonly status?: string;
+            readonly result?: { readonly errorMessage?: string };
+            done(): boolean;
+            ok(): boolean;
+        },
+    >(
+        label: string,
+        getJob: (job: string | T, signal: AbortSignal | undefined) => Promise<T>,
+        job: string | T,
+        options?: WaitOptions | number,
+        onStatus?: (job: T) => void,
+    ): Promise<T> {
         const timeoutMs = typeof options === 'number' ? options : options?.timeoutMs;
         const signal = typeof options === 'number' ? undefined : options?.signal;
         const deadline = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;
-        let current = await this.getTranslationMemoryJob(job, { signal });
+        let current = await getJob(job, signal);
         onStatus?.(current);
         while (!current.done() && current.ok()) {
             let sleepMs = 5000;
             if (deadline !== undefined) {
                 const remainingMs = deadline - Date.now();
                 if (remainingMs <= 0) {
-                    throw new DeepLError(
-                        `Timeout of ${timeoutMs}ms exceeded for translation memory job`,
-                    );
+                    throw new DeepLError(`Timeout of ${timeoutMs}ms exceeded for ${label}`);
                 }
                 sleepMs = Math.min(sleepMs, remainingMs);
             }
             await timeout(sleepMs, signal);
-            logInfo(`Rechecking translation memory job status after sleeping for ${sleepMs} ms.`);
-            current = await this.getTranslationMemoryJob(current.jobId, { signal });
+            logInfo(`Rechecking ${label} status after sleeping for ${sleepMs} ms.`);
+            current = await getJob(current.jobId, signal);
             onStatus?.(current);
         }
         if (!current.ok()) {
@@ -2449,6 +2506,336 @@ export class DeepLClient {
             return completed;
         } catch (error) {
             throw toTranslationMemoryJobError(error, jobId, job, options?.signal);
+        }
+    }
+
+    /**
+     * Retrieves one page of the example documents of the account, newest first. Only fully
+     * imported documents are listed.
+     *
+     * @param page: Page number for pagination, 0-indexed (optional).
+     * @param pageSize: Number of items per page (optional).
+     * @param options Optional `signal` to cancel the request, see {@link RequestOptions}.
+     * @returns {Promise<ExampleDocumentInfo[]>} The example documents on the page.
+     *
+     * @throws {DeepLError} If any error occurs while communicating with the DeepL API.
+     */
+    async listExampleDocuments(
+        page?: number,
+        pageSize?: number,
+        options?: RequestOptions,
+    ): Promise<ExampleDocumentInfo[]> {
+        const queryParams = new URLSearchParams();
+        if (page !== undefined) {
+            queryParams.append('page', String(page));
+        }
+        if (pageSize !== undefined) {
+            queryParams.append('page_size', String(pageSize));
+        }
+
+        const { statusCode, content } = await this.httpClient.sendRequestWithBackoff<string>(
+            'GET',
+            '/v3/example_documents',
+            { data: queryParams, signal: options?.signal },
+        );
+
+        await checkStatusCode(statusCode, content);
+        return parseExampleDocumentInfoList(content);
+    }
+
+    /**
+     * Retrieves a single example document by ID.
+     *
+     * @param exampleDocument: Example document ID, or ExampleDocumentInfo object.
+     * @param options Optional `signal` to cancel the request, see {@link RequestOptions}.
+     * @returns {Promise<ExampleDocumentInfo>} Details of the example document.
+     *
+     * @throws {DeepLError} If any error occurs while communicating with the DeepL API.
+     */
+    async getExampleDocument(
+        exampleDocument: ExampleDocumentId | ExampleDocumentInfo,
+        options?: RequestOptions,
+    ): Promise<ExampleDocumentInfo> {
+        const exampleDocumentId = extractExampleDocumentId(exampleDocument);
+        const { statusCode, content } = await this.httpClient.sendRequestWithBackoff<string>(
+            'GET',
+            `/v3/example_documents/${encodeURIComponent(exampleDocumentId)}`,
+            { signal: options?.signal },
+        );
+
+        await checkStatusCode(statusCode, content);
+        return parseExampleDocumentInfoJson(content);
+    }
+
+    /**
+     * Deletes the specified example document. Deleting an already deleted document succeeds.
+     *
+     * @param exampleDocument: Example document ID, or ExampleDocumentInfo object.
+     *
+     * @param options Optional `signal` to cancel the request, see {@link RequestOptions}.
+     * @throws {DeepLError} If any error occurs while communicating with the DeepL API.
+     */
+    async deleteExampleDocument(
+        exampleDocument: ExampleDocumentId | ExampleDocumentInfo,
+        options?: RequestOptions,
+    ): Promise<void> {
+        const exampleDocumentId = extractExampleDocumentId(exampleDocument);
+        const { statusCode, content } = await this.httpClient.sendRequestWithBackoff<string>(
+            'DELETE',
+            `/v3/example_documents/${encodeURIComponent(exampleDocumentId)}`,
+            { signal: options?.signal },
+        );
+
+        await checkStatusCode(statusCode, content);
+    }
+
+    /**
+     * Creates an import job for a new example document.
+     *
+     * The job only declares the file; upload the file itself to the returned upload URL with
+     * uploadExampleDocumentFile(), then poll getExampleDocumentJob() for the outcome. Use
+     * importExampleDocumentFromFilepath() to do all three steps at once.
+     *
+     * The create request is retried only when it was not sent, so a retry never duplicates it.
+     * @param fileName: Name of the file to import, for example 'newsletter.txt'. Its extension
+     * decides how the file is read.
+     * @param contentLength: Size of the file in bytes.
+     * @param options: Optional contentType (not sent when unset), displayName for the resulting
+     * example document (defaults to the file name) and extraBodyParameters, see
+     * {@link CreateExampleDocumentImportOptions}.
+     * @returns {Promise<ExampleDocumentImport>} The job ID and upload URL.
+     *
+     * @throws {DeepLError} If any error occurs while communicating with the DeepL API.
+     */
+    async createExampleDocumentImport(
+        fileName: string,
+        contentLength: number,
+        options?: CreateExampleDocumentImportOptions,
+    ): Promise<ExampleDocumentImport> {
+        if (!fileName) {
+            throw new ArgumentError('fileName must not be empty');
+        }
+        if (!(contentLength > 0)) {
+            throw new ArgumentError('contentLength must be greater than 0');
+        }
+
+        const sourceFile: Record<string, unknown> = {
+            file_name: fileName,
+            content_length: contentLength,
+        };
+        if (options?.contentType !== undefined) {
+            sourceFile.content_type = options.contentType;
+        }
+        const jsonBody: Record<string, unknown> = { source_file: sourceFile };
+        if (options?.displayName !== undefined) {
+            jsonBody.parameters = { display_name: options.displayName };
+        }
+
+        const { content } = await this.sendCreateRequest('/v3/example_documents/import', {
+            jsonBody: addExtraBodyParametersToJson(jsonBody, options),
+            signal: options?.signal,
+        });
+        return parseExampleDocumentImport(content);
+    }
+
+    /**
+     * Uploads a file to the upload URL of an example document import job.
+     *
+     * The upload URL is a pre-signed storage URL outside of the DeepL API, so the authentication
+     * key is not sent with this request, and any 2xx response counts as success. The API detects
+     * the upload asynchronously, so the job keeps reporting 'awaiting_input' for a while afterwards
+     * before it starts processing.
+     *
+     * @param exampleDocumentImport: The import returned by createExampleDocumentImport(), or its
+     * upload URL.
+     * @param fileBuffer: File content.
+     * @param contentType: MIME type of the file, which must match the content type declared when
+     * the import job was created, if one was. Defaults to 'application/octet-stream'.
+     *
+     * @param options Optional `signal` to cancel the request, see {@link RequestOptions}.
+     * @throws {DeepLError} If any error occurs while uploading the file. An error response from the
+     * upload URL is a plain DeepLError carrying httpStatusCode, never one of its subclasses.
+     */
+    async uploadExampleDocumentFile(
+        exampleDocumentImport: string | ExampleDocumentImport,
+        fileBuffer: Buffer,
+        contentType = 'application/octet-stream',
+        options?: RequestOptions,
+    ): Promise<void> {
+        const uploadUrl =
+            typeof exampleDocumentImport === 'string'
+                ? exampleDocumentImport
+                : exampleDocumentImport.uploadUrl;
+        if (!uploadUrl) {
+            throw new ArgumentError('uploadUrl must not be empty');
+        }
+
+        const { statusCode, content } = await this.storageHttpClient.sendRequestWithBackoff<string>(
+            'PUT',
+            uploadUrl,
+            {
+                rawBody: fileBuffer,
+                headers: { 'Content-Type': contentType },
+                signal: options?.signal,
+            },
+        );
+
+        if (statusCode < 200 || statusCode >= 300) {
+            await throwStorageError('Error uploading example document file', statusCode, content);
+        }
+    }
+
+    /**
+     * Retrieves the status of an example document import job.
+     *
+     * @param job: ID of the job to query, or an ExampleDocumentJob object.
+     * @param options Optional `signal` to cancel the request, see {@link RequestOptions}.
+     * @returns {Promise<ExampleDocumentJob>} The current status of the job.
+     *
+     * @throws {DeepLError} If any error occurs while communicating with the DeepL API.
+     */
+    async getExampleDocumentJob(
+        job: string | ExampleDocumentJob,
+        options?: RequestOptions,
+    ): Promise<ExampleDocumentJob> {
+        const jobId = typeof job === 'string' ? job : job?.jobId;
+        if (!jobId) {
+            throw new ArgumentError('jobId must not be empty');
+        }
+        const { statusCode, content } = await this.httpClient.sendRequestWithBackoff<string>(
+            'GET',
+            `/v3/example_documents/jobs/${encodeURIComponent(jobId)}`,
+            { signal: options?.signal },
+        );
+
+        await checkStatusCode(statusCode, content);
+        return parseExampleDocumentJob(content);
+    }
+
+    /**
+     * Polls an example document job every 5 seconds until it completes (status 'completed'), and
+     * resolves with the completed job.
+     *
+     * Note that an import job keeps reporting 'awaiting_input' for a while after its file has been
+     * uploaded, because the API detects the upload asynchronously. That status, and statuses this
+     * library does not know, are polled through. A job whose file is never uploaded does not finish
+     * on its own, so set a timeout when that is a possibility.
+     *
+     * @param job: ID of the job to wait for, or an ExampleDocumentJob object.
+     * @param options: (Optional) WaitOptions with timeoutMs and signal, or the timeout in
+     * milliseconds as a number. timeoutMs is the maximum time to wait before rejecting; signal
+     * cancels the wait. The job is polled every 5 seconds.
+     * @returns {Promise<ExampleDocumentJob>} The completed job.
+     *
+     * @throws {DeepLError} If the job fails or expires (with the job's error message), the timeout
+     * is exceeded, or any error occurs while communicating with the DeepL API.
+     */
+    async waitUntilExampleDocumentJobDone(
+        job: string | ExampleDocumentJob,
+        options?: WaitOptions | number,
+    ): Promise<ExampleDocumentJob> {
+        return this.internalWaitUntilExampleDocumentJobDone(job, options);
+    }
+
+    /**
+     * Implements waitUntilExampleDocumentJobDone(); onStatus receives every job status received.
+     * @private
+     */
+    private async internalWaitUntilExampleDocumentJobDone(
+        job: string | ExampleDocumentJob,
+        options?: WaitOptions | number,
+        onStatus?: (job: ExampleDocumentJob) => void,
+    ): Promise<ExampleDocumentJob> {
+        return this.pollJobUntilDone(
+            'example document job',
+            (jobOrId, signal) => this.getExampleDocumentJob(jobOrId, { signal }),
+            job,
+            options,
+            onStatus,
+        );
+    }
+
+    /**
+     * Imports a file as a new example document: creates the import job, uploads the file, and
+     * waits for processing to finish.
+     *
+     * Note that the API detects the upload asynchronously, so the job keeps reporting
+     * 'awaiting_input' for a while before it completes.
+     *
+     * The create request is retried only when it was not sent, so a retry never duplicates it.
+     * @param input: Path of the file to import, or a Buffer or ReadStream with its content. The
+     * file extension decides the format (txt, docx, pptx, xlsx, htm/html, md, srt, xlf/xliff,
+     * pdf).
+     * @param options: Optional displayName for the resulting example document (defaults to the
+     * file name), contentType (not declared when unset, and the upload is then sent as
+     * 'application/octet-stream'), fileName (required for a Buffer or stream unless displayName is
+     * set), extraBodyParameters, and timeoutMs limiting how long to wait for the import to finish,
+     * see {@link ImportExampleDocumentOptions}.
+     * @returns {Promise<ExampleDocumentJob>} The completed import job; its exampleDocumentId is the
+     * ID of the new example document.
+     *
+     * @throws {ArgumentError} If the input file path does not exist; no request is sent.
+     * @throws {ExampleDocumentJobError} For any other failure: the input cannot be read or is
+     * empty (no request is sent), a Buffer or stream is given without fileName or displayName, the
+     * job creation, upload or wait fails (failure status, timeout), or any error occurs while
+     * communicating with the DeepL API. The cause is in `error`; `jobId` is set once the job was
+     * created and `job` after the first status check; `httpStatusCode` and `shouldRetry` are
+     * copied from a DeepLError cause.
+     */
+    async importExampleDocumentFromFilepath(
+        input: string | Buffer | fs.ReadStream,
+        options?: ImportExampleDocumentOptions,
+    ): Promise<ExampleDocumentJob> {
+        let fileBuffer: Buffer | undefined;
+        if (isString(input)) {
+            try {
+                fileBuffer = await fs.promises.readFile(input);
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+                    // A missing input file is the one failure that is not wrapped.
+                    throw new ArgumentError(`input file '${input}' does not exist`, error as Error);
+                }
+                throw toExampleDocumentJobError(error, undefined, undefined, options?.signal);
+            }
+        }
+        let jobId: string | undefined;
+        let job: ExampleDocumentJob | undefined;
+        try {
+            let fileName: string | undefined;
+            if (isString(input)) {
+                fileName = options?.fileName ?? path.basename(input);
+            } else {
+                fileName = options?.fileName ?? options?.displayName;
+                if (!fileName) {
+                    throw new ArgumentError(
+                        'options.fileName or options.displayName must be specified unless using an input file path',
+                    );
+                }
+                fileBuffer = input instanceof fs.ReadStream ? await streamToBuffer(input) : input;
+            }
+            const buffer = fileBuffer as Buffer;
+            const created = await this.createExampleDocumentImport(fileName, buffer.length, {
+                displayName: options?.displayName,
+                contentType: options?.contentType,
+                extraBodyParameters: options?.extraBodyParameters,
+                signal: options?.signal,
+            });
+            jobId = created.jobId;
+            await this.uploadExampleDocumentFile(
+                created,
+                buffer,
+                options?.contentType ?? 'application/octet-stream',
+                { signal: options?.signal },
+            );
+            return await this.internalWaitUntilExampleDocumentJobDone(
+                created.jobId,
+                options,
+                (status) => {
+                    job = status;
+                },
+            );
+        } catch (error) {
+            throw toExampleDocumentJobError(error, jobId, job, options?.signal);
         }
     }
 

@@ -484,6 +484,26 @@ describe('DeepLClient.translateText', () => {
         });
     });
 
+    it('sends an ExampleDocumentInfo in exampleDocumentIds as its ID', async () => {
+        expectTranslateBody({
+            ...baseBody,
+            customizations: { example_document_ids: ['ex-1'] },
+        });
+
+        await makeDeeplClient().translateText('abc', null, 'de', {
+            customizations: {
+                exampleDocumentIds: [
+                    {
+                        exampleDocumentId: 'ex-1',
+                        name: 'Newsletter',
+                        sourceLanguage: 'de',
+                        creationTime: new Date('2026-11-19T09:38:46.107Z'),
+                    },
+                ],
+            },
+        });
+    });
+
     it('sends only the set customizations fields, and an empty customizations as {}', async () => {
         expectTranslateBody({ ...baseBody, customizations: { custom_instructions: ['Be brief'] } });
         expectTranslateBody({ ...baseBody, customizations: {} });

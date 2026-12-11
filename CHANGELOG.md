@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before any request when `customizations` is combined with `glossary`,
   `glossaryIds`, `styleRule`, `styleProfile`, `translationMemory`,
   `translationMemoryThreshold` or `customInstructions`.
+- Example documents: `listExampleDocuments()`, `getExampleDocument()`,
+  `deleteExampleDocument()`, `createExampleDocumentImport()`,
+  `uploadExampleDocumentFile()`, `importExampleDocumentFromFilepath()`,
+  `getExampleDocumentJob()` and `waitUntilExampleDocumentJobDone()`, with the
+  types `ExampleDocumentInfo`, `ExampleDocumentImport`, `ExampleDocumentJob`,
+  `ExampleDocumentJobResult`, `ExampleDocumentJobStatus`,
+  `CreateExampleDocumentImportOptions` and `ImportExampleDocumentOptions`, and
+  the error `ExampleDocumentJobError`.
+- `customizations.exampleDocumentIds` also accepts `ExampleDocumentInfo` objects.
 
 ### Deprecated
 - The text translation options `glossary`, `glossaryIds`, `styleRule`,
