@@ -360,6 +360,12 @@ interface TextResultCustomizationsApiResponse {
         reason?: string | null;
     }> | null;
     translation_memory_search_capped?: boolean | null;
+    translation_memory_matches?: Array<{
+        translation_memory_id?: string | null;
+        segment_id?: string | null;
+        match_score?: number | null;
+        text_ranges?: Array<{ start: number; end: number }> | null;
+    }> | null;
 }
 
 function parseTextResultCustomizations(
@@ -376,6 +382,14 @@ function parseTextResultCustomizations(
                 reason: skipped.reason ?? undefined,
             })) ?? undefined,
         translationMemorySearchCapped: customizations.translation_memory_search_capped ?? undefined,
+        translationMemoryMatches:
+            customizations.translation_memory_matches?.map((match) => ({
+                translationMemoryId: match.translation_memory_id ?? undefined,
+                segmentId: match.segment_id ?? undefined,
+                matchScore: match.match_score ?? undefined,
+                textRanges:
+                    match.text_ranges?.map(({ start, end }) => ({ start, end })) ?? undefined,
+            })) ?? undefined,
     };
 }
 

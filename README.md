@@ -148,8 +148,9 @@ following properties:
 - `tagHandlingVersion` is the tag handling version used (for example `'v2'`), or
   `undefined` unless the `tagHandling` option is specified.
 - `customizations` reports how the requested `customizations` were applied to
-  this text, or is `undefined` unless the request triggers it. Every field is
-  optional:
+  this text, or is `undefined` unless the request triggers it (for example with
+  `customizations.onNoMatch`, several translation memories, or
+  `showTranslationMemoryMatches`). Every field is optional:
   - `glossaryIds`: the IDs of the glossaries applied to this text; an empty
     array means every glossary was skipped. Returned when the request sets
     `customizations.onNoMatch` together with glossaries.
@@ -159,6 +160,16 @@ following properties:
     lists several translation memories.
   - `translationMemorySearchCapped`: `true` if the translation memories were too
     large to search in full.
+  - `translationMemoryMatches`: the translation memory segments used in this
+    translation, returned when the request sets `showTranslationMemoryMatches`.
+    Each `TranslationMemoryMatch` has `translationMemoryId`, `segmentId`,
+    `matchScore` (up to 100, a number such as `87.5`) and `textRanges`, the parts
+    of the translated text taken from the segment as `TextRange`s with `start`
+    and `end` (`textRanges` is absent when `tagHandling` is set). The offsets are
+    Unicode code points, not JavaScript string indices: for text with emoji or
+    other characters outside the Basic Multilingual Plane, use
+    `Array.from(text).slice(start, end).join('')`. An empty array means nothing
+    from the translation memories reached the translated text.
 
 ```javascript
 // Translate text into a target language, in this case, French:
@@ -261,6 +272,12 @@ console.log(await deeplClient.translateText('How are you?', null, 'de', { formal
     instead): a number from 0 to 100 that specifies the
     minimum matching percentage for translation memory matches. We recommend
     a minimum threshold of 75%.
+-   `showTranslationMemoryMatches`: set to `true` to return the translation memory
+    segments used in each translation, in `customizations.translationMemoryMatches`
+    of the `TextResult`. Needs a translation memory on the request
+    (`customizations.translationMemories`, `translationMemory` or one linked
+    through `styleProfile`); the API rejects the request otherwise. Can be combined
+    with `customizations` and `styleProfile`.
 -   `context`: specifies additional context to influence translations, that is not
     translated itself. Characters in the `context` parameter are not counted toward billing.
     See the [API documentation][api-docs-context-param] for more information and

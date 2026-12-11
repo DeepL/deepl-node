@@ -625,6 +625,131 @@ describe('DeepLClient.translateText', () => {
         expect(skipped?.[0].reason).toBeUndefined();
     });
 
+    it('sends showTranslationMemoryMatches as true or false only when set', async () => {
+        const body = { ...baseBody, translation_memory_id: 'tm-1' };
+        expectTranslateBody({ ...body, show_translation_memory_matches: true });
+        expectTranslateBody({ ...body, show_translation_memory_matches: false });
+        expectTranslateBody(body);
+        const client = makeDeeplClient();
+
+        await client.translateText('abc', null, 'de', {
+            translationMemory: 'tm-1',
+            showTranslationMemoryMatches: true,
+        });
+        await client.translateText('abc', null, 'de', {
+            translationMemory: 'tm-1',
+            showTranslationMemoryMatches: false,
+        });
+        await client.translateText('abc', null, 'de', { translationMemory: 'tm-1' });
+    });
+
+    it('sends showTranslationMemoryMatches together with customizations or styleProfile', async () => {
+        expectTranslateBody({
+            ...baseBody,
+            customizations: { translation_memories: [{ id: 'tm-1' }] },
+            show_translation_memory_matches: true,
+        });
+        expectTranslateBody({
+            ...baseBody,
+            style_profile_id: 'sp-1',
+            show_translation_memory_matches: true,
+        });
+        const client = makeDeeplClient();
+
+        await client.translateText('abc', null, 'de', {
+            customizations: { translationMemories: [{ translationMemory: 'tm-1' }] },
+            showTranslationMemoryMatches: true,
+        });
+        await client.translateText('abc', null, 'de', {
+            styleProfile: 'sp-1',
+            showTranslationMemoryMatches: true,
+        });
+    });
+
+    it('parses the translation memory matches of each translation', async () => {
+        const result = (text: string, customizations?: object) => ({
+            detected_source_language: 'EN',
+            text,
+            billed_characters: 1,
+            customizations,
+        });
+        expectTranslateBody(
+            { ...baseBody, text: ['a', 'b', 'c', 'd'] },
+            {
+                translations: [
+                    result('A', {
+                        translation_memory_matches: [
+                            {
+                                translation_memory_id: 'tm-1',
+                                segment_id: 'seg-1',
+                                match_score: 87.5,
+                                text_ranges: [
+                                    { start: 0, end: 5 },
+                                    { start: 7, end: 12 },
+                                ],
+                            },
+                        ],
+                    }),
+                    result('B', {
+                        translation_memory_matches: [
+                            {
+                                translation_memory_id: 'tm-1',
+                                segment_id: 'seg-2',
+                                match_score: 100,
+                            },
+                        ],
+                    }),
+                    result('C', { translation_memory_matches: [] }),
+                    result('D', { translation_memory_search_capped: false }),
+                ],
+            },
+        );
+
+        const results = await makeDeeplClient().translateText(['a', 'b', 'c', 'd'], null, 'de');
+
+        expect(results[0].customizations?.translationMemoryMatches).toEqual([
+            {
+                translationMemoryId: 'tm-1',
+                segmentId: 'seg-1',
+                matchScore: 87.5,
+                textRanges: [
+                    { start: 0, end: 5 },
+                    { start: 7, end: 12 },
+                ],
+            },
+        ]);
+        const [match] = results[1].customizations?.translationMemoryMatches ?? [];
+        expect(match.segmentId).toBe('seg-2');
+        expect(match.textRanges).toBeUndefined();
+        expect(results[2].customizations?.translationMemoryMatches).toEqual([]);
+        expect(results[3].customizations?.translationMemoryMatches).toBeUndefined();
+    });
+
+    it('parses a translation memory match with every field missing', async () => {
+        expectTranslateBody(baseBody, {
+            translations: [
+                {
+                    detected_source_language: 'EN',
+                    text: 'A',
+                    billed_characters: 1,
+                    customizations: { translation_memory_matches: [{}] },
+                },
+            ],
+        });
+
+        const result = await makeDeeplClient().translateText('abc', null, 'de');
+
+        expect(result.text).toBe('A');
+        expect(result.customizations?.translationMemoryMatches).toEqual([
+            {
+                translationMemoryId: undefined,
+                segmentId: undefined,
+                matchScore: undefined,
+                textRanges: undefined,
+            },
+        ]);
+    });
+
     it('throws DeepLError when the response is not valid JSON', async () => {
         nock(serverUrl).post('/v2/translate').reply(200, 'not json');
 

@@ -250,6 +250,15 @@ export interface TranslateTextOptions extends BaseRequestOptions {
      */
     translationMemoryThreshold?: number;
 
+    /**
+     * Set to true to return the translation memory segments used in each translation, in
+     * {@link TextResultCustomizations.translationMemoryMatches}. Sent only when set. Requires a
+     * translation memory on the request (`customizations.translationMemories`, `translationMemory`
+     * or one linked through `styleProfile`); the API rejects the request otherwise. Can be
+     * combined with `customizations` and `styleProfile`.
+     */
+    showTranslationMemoryMatches?: boolean;
+
     /** Type of tags to parse before translation, options are 'html' and 'xml'. */
     tagHandling?: TagHandlingMode;
 
@@ -971,8 +980,8 @@ export interface TextResult {
 
     /**
      * How the requested customizations were applied to this text; present only when the request
-     * triggers it, e.g. `customizations.onNoMatch` together with glossaries, or several
-     * translation memories.
+     * triggers it, e.g. `customizations.onNoMatch` together with glossaries, several translation
+     * memories, or `showTranslationMemoryMatches`.
      */
     readonly customizations?: TextResultCustomizations;
 }
@@ -988,6 +997,12 @@ export interface TextResultCustomizations {
     readonly skippedTranslationMemories?: SkippedTranslationMemory[];
     /** True if the translation memories were too large to search in full. */
     readonly translationMemorySearchCapped?: boolean;
+    /**
+     * The translation memory segments used in this translation. Returned when the request sets
+     * `showTranslationMemoryMatches`; an empty array means nothing from the translation memories
+     * reached the translated text.
+     */
+    readonly translationMemoryMatches?: TranslationMemoryMatch[];
 }
 
 /** A translation memory that was left out of a translation. */
@@ -995,6 +1010,34 @@ export interface SkippedTranslationMemory {
     readonly translationMemoryId?: string;
     /** Why it was left out, e.g. 'not_found' or 'language_pair_not_supported'. */
     readonly reason?: string;
+}
+
+/** A translation memory segment used in a translation. */
+export interface TranslationMemoryMatch {
+    /** ID of the translation memory the segment comes from. */
+    readonly translationMemoryId?: string;
+    /** ID of the segment in the translation memory. */
+    readonly segmentId?: string;
+    /** How closely the segment matched the source text, up to 100 (identical). */
+    readonly matchScore?: number;
+    /**
+     * The parts of the translated text that come from the segment. Absent when the request sets
+     * `tagHandling`.
+     */
+    readonly textRanges?: TextRange[];
+}
+
+/**
+ * A half-open range `[start, end)` of the translated text. The offsets count Unicode code points,
+ * not JavaScript string (UTF-16) indices, and are passed through unchanged from the API: for text
+ * outside the Basic Multilingual Plane, such as emoji, convert them before using `text.slice()`,
+ * e.g. `Array.from(text).slice(start, end).join('')`.
+ */
+export interface TextRange {
+    /** Offset of the first code point of the range. */
+    readonly start: number;
+    /** Offset after the last code point of the range. */
+    readonly end: number;
 }
 
 /**

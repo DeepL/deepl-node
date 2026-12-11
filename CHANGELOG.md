@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CreateExampleDocumentImportOptions` and `ImportExampleDocumentOptions`, and
   the error `ExampleDocumentJobError`.
 - `customizations.exampleDocumentIds` also accepts `ExampleDocumentInfo` objects.
+- `showTranslationMemoryMatches` text translation option, sent as
+  `show_translation_memory_matches`, and
+  `TextResultCustomizations.translationMemoryMatches`: the translation memory
+  segments used in each translation (`TranslationMemoryMatch`), with the parts
+  of the translated text they cover (`TextRange`, in Unicode code points).
 
 ### Deprecated
 - The text translation options `glossary`, `glossaryIds`, `styleRule`,

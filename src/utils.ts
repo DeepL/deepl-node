@@ -640,6 +640,12 @@ export function validateAndSetTextOptions(
         body.ignore_tags = toTagArray(options.ignoreTags);
     }
     setStyleAndTranslationMemoryOptions(body, options);
+    if (
+        options.showTranslationMemoryMatches !== undefined &&
+        options.showTranslationMemoryMatches !== null
+    ) {
+        body.show_translation_memory_matches = Boolean(options.showTranslationMemoryMatches);
+    }
     if (options.customInstructions !== undefined && options.customInstructions.length > 0) {
         body.custom_instructions = [...options.customInstructions];
     }
