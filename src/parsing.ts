@@ -1740,7 +1740,9 @@ function parseLanguagePairUsage(obj: LanguagePairUsageApiResponse): LanguagePair
 }
 
 /**
- * Parses the given JSON string to a LanguagePairUsageReport object.
+ * Parses the given JSON string to a LanguagePairUsageReport object. Missing `group_by` and
+ * `language_pair_usages` become empty lists; a null `next_page` and unparseable dates become
+ * undefined.
  * @private
  */
 export function parseLanguagePairUsageReport(json: string): LanguagePairUsageReport {

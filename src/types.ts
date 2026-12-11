@@ -1733,7 +1733,10 @@ export interface LanguagePairUsage {
     readonly apiKeyLabel?: string;
     /** Day of the usage, defined only when aggregated by 'day'. */
     readonly usageDate?: Date;
-    /** Usage of the language pair. */
+    /**
+     * Usage of the language pair, limited to the API key and day of this entry when the report
+     * is grouped by key or aggregated by day.
+     */
     readonly usage: AdminUsageBreakdown;
 }
 
