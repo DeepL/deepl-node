@@ -1,7 +1,3 @@
-## Jira projects
-
-- AX
-
 ## 1. Risk assessment
 
 ### High risk
@@ -28,9 +24,8 @@ An MR is **High** risk when it does any of the following:
 - Changes what is published to npm: `name`, `files`, `main` or `types` in `package.json`, the
   build settings in `tsconfig.json`, the release config `.releaserc.mjs`, or the
   `publish to NPM` job in `.gitlab-ci.yml`.
-- Adds an internal hostname, internal URL, chat channel or person's name to a file that does
-  not already contain internal references. This repository is mirrored to a public GitHub
-  repository.
+- Adds lines that introduce an internal reference: an internal hostname, internal URL, chat
+  channel or person's name. This repository is mirrored to a public GitHub repository.
 - Changes `.auto-approve.yaml` or `renovate.json5`. They decide which merge requests
   bots approve or merge without a review.
 - Cuts a release: it updates the version numbers in the files that `.bumpversion.toml` lists,
