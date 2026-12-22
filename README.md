@@ -414,8 +414,11 @@ statuses this library does not know.
 -   `glossaryIds`: same as in [Text translation options](#text-translation-options).
     Requires `sourceLang` to be set.
 -   `styleRule`: same as in [Text translation options](#text-translation-options).
--   `styleProfile`: same as in [Text translation options](#text-translation-options).
-    A style profile that does not exist fails the translation with a
+-   `styleProfile`: same as in [Text translation options](#text-translation-options),
+    except that for documents it cannot be combined with `glossary`, `glossaryIds`,
+    `styleRule`, `translationMemory`, `translationMemoryIds`,
+    `translationMemoryThreshold` or `customInstructions`; the API rejects such
+    requests. A style profile that does not exist fails the translation with a
     `DocumentTranslationError` whose message contains `Style profile not found.`.
 -   `translationMemory`: same as in [Text translation options](#text-translation-options).
 -   `translationMemoryIds`: up to 5 translation memories to use with translation,

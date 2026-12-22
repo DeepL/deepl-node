@@ -380,9 +380,9 @@ export interface DocumentTranslateOptions extends BaseRequestOptions {
     /** Specifies the ID of a style profile to use with translation, or a StyleProfile object
      * as returned by getStyleProfile(). The style profile applies its linked glossaries, style
      * rule lists and translation memories; a component that does not fit the language pair is
-     * left out. Cannot be combined with the glossary, style rule or translation memory options;
-     * the API rejects such requests. A style profile that does not exist fails the document
-     * translation with a DocumentTranslationError.
+     * left out. Cannot be combined with the glossary, style rule, translation memory or custom
+     * instructions options; the API rejects such requests. A style profile that does not exist
+     * fails the document translation with a DocumentTranslationError.
      */
     styleProfile?: string | StyleProfile;
 
