@@ -971,8 +971,18 @@ export class DeepLClient {
         if (hasGlossary && (sourceLang === null || sourceLang === undefined)) {
             throw new ArgumentError('sourceLang is required if using a glossary');
         }
-        setStyleAndTranslationMemoryOptions(body, options ?? {});
+        const translationMemoryIds = (options?.translationMemoryIds ?? []).map(
+            extractTranslationMemoryId,
+        );
+        setStyleAndTranslationMemoryOptions(body, options ?? {}, translationMemoryIds);
+        if (translationMemoryIds.length > 0) {
+            body.translation_memory_ids = translationMemoryIds;
+        }
         const data = toFormParameters(body);
+        if (options?.customInstructions && options.customInstructions.length > 0) {
+            // A JSON array, not comma-joined: an instruction can contain a comma.
+            data.append('custom_instructions', JSON.stringify(options.customInstructions));
+        }
         if (options?.outputFormat !== undefined) {
             data.append('output_format', options.outputFormat);
         }

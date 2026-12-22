@@ -216,6 +216,67 @@ describe('DeepLClient.translateDocumentUpload', () => {
         }
     });
 
+    it('sends translation_memory_ids and custom_instructions', async () => {
+        const upload = expectUpload();
+        const instructions = ['Use a friendly, "diplomatic" tone für alle', 'Be brief'];
+
+        await makeDeeplClient().translateDocumentUpload(Buffer.from('x'), 'en', 'de', {
+            filename: 'example.txt',
+            translationMemoryIds: [
+                'tm-1',
+                <deepl.TranslationMemoryInfo>{ translationMemoryId: 'tm-2' },
+            ],
+            customInstructions: instructions,
+        });
+
+        const body = upload.body();
+        expect(body).toContain('name="translation_memory_ids"\r\n\r\ntm-1,tm-2\r\n');
+        expect(body.split('name="translation_memory_ids"').length).toBe(2);
+        expect(body.split('name="custom_instructions"').length).toBe(2);
+        const value = /name="custom_instructions"\r\n\r\n(.*?)\r\n/s.exec(body)?.[1];
+        expect(JSON.parse(value ?? '')).toEqual(instructions);
+        expect(body).not.toContain('name="translation_memory_id"');
+    });
+
+    it('sends the threshold with only translationMemoryIds', async () => {
+        const upload = expectUpload();
+
+        await makeDeeplClient().translateDocumentUpload(Buffer.from('x'), 'en', 'de', {
+            filename: 'example.txt',
+            translationMemoryIds: ['tm-1'],
+            translationMemoryThreshold: 90,
+        });
+
+        const body = upload.body();
+        expect(body).toContain('name="translation_memory_ids"\r\n\r\ntm-1\r\n');
+        expect(body).toContain('name="translation_memory_threshold"\r\n\r\n90\r\n');
+    });
+
+    it('does not send empty translationMemoryIds and customInstructions', async () => {
+        const upload = expectUpload();
+
+        await makeDeeplClient().translateDocumentUpload(Buffer.from('x'), 'en', 'de', {
+            filename: 'example.txt',
+            translationMemoryIds: [],
+            customInstructions: [],
+        });
+
+        const body = upload.body();
+        expect(body).toContain('name="target_lang"\r\n\r\nde\r\n');
+        expect(body).not.toContain('name="translation_memory_ids"');
+        expect(body).not.toContain('name="custom_instructions"');
+    });
+
+    it('throws ArgumentError for a threshold with empty translationMemoryIds', async () => {
+        await expect(
+            makeDeeplClient().translateDocumentUpload(Buffer.from('x'), 'en', 'de', {
+                filename: 'example.txt',
+                translationMemoryIds: [],
+                translationMemoryThreshold: 90,
+            }),
+        ).rejects.toThrow(deepl.ArgumentError);
+    });
+
     it('sends no style_profile_id part when styleProfile is unset', async () => {
         const upload = expectUpload();
 
@@ -582,6 +643,23 @@ describe('DeepLClient.translateDocument', () => {
         await makeDeeplClient().translateDocument(exampleDocument, outputPath, null, 'de');
 
         expect(fs.readFileSync(outputPath, 'utf8')).toBe('result');
+    });
+
+    it('sends translation_memory_ids and custom_instructions from translateDocument()', async () => {
+        const upload = expectUpload();
+        nock(serverUrl).post('/v2/document/doc-id', keyBody).reply(200, { status: 'done' });
+        nock(serverUrl).post('/v2/document/doc-id/result', keyBody).reply(200, 'result');
+        const [exampleDocument, outputPath] = createTextDocument();
+
+        await makeDeeplClient().translateDocument(exampleDocument, outputPath, 'en', 'de', {
+            translationMemoryIds: ['tm-1', 'tm-2'],
+            customInstructions: ['Be brief, please'],
+        });
+
+        const body = upload.body();
+        expect(body).toContain('name="translation_memory_ids"\r\n\r\ntm-1,tm-2\r\n');
+        const value = /name="custom_instructions"\r\n\r\n(.*?)\r\n/s.exec(body)?.[1];
+        expect(JSON.parse(value ?? '')).toEqual(['Be brief, please']);
     });
 
     it('throws DocumentTranslationError with the document handle when the translation fails', async () => {

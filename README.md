@@ -418,7 +418,20 @@ statuses this library does not know.
     A style profile that does not exist fails the translation with a
     `DocumentTranslationError` whose message contains `Style profile not found.`.
 -   `translationMemory`: same as in [Text translation options](#text-translation-options).
--   `translationMemoryThreshold`: same as in [Text translation options](#text-translation-options).
+-   `translationMemoryIds`: up to 5 translation memories to use with translation,
+    as IDs or `TranslationMemoryInfo` objects as returned by
+    `listTranslationMemories()`. Each segment is compared against all of them and
+    the best match is applied; the order sets no priority. The API leaves out
+    translation memories that it cannot use, without an error. Cannot be combined
+    with `translationMemory` or `styleProfile`; the API rejects such requests.
+-   `translationMemoryThreshold`: a number from 0 to 100 that specifies the
+    minimum matching percentage for translation memory matches. Requires
+    `translationMemory` or a non-empty `translationMemoryIds`, and applies to every
+    listed translation memory.
+-   `customInstructions`: up to 10 instructions, each with up to 300 characters, to
+    customize the translation behavior, for example
+    `['Use a friendly, diplomatic tone']`. Cannot be combined with `styleProfile`;
+    the API rejects such requests.
 -   `filename`: file name sent with the upload; its extension determines the
     document type. Required if the input file is not provided as file path. For a
     file path it defaults to the path's base name; set it when the path lacks the

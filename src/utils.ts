@@ -457,6 +457,8 @@ export function setTextsAndReturnIsSingular(
  * These options are shared between text and document translation requests.
  * @param body Request body fields.
  * @param options Options containing style-rule and translation-memory fields.
+ * @param documentTranslationMemoryIds For document translation only: the IDs of the
+ *     `translationMemoryIds` option, which also allow the threshold if non-empty.
  * @private
  */
 export function setStyleAndTranslationMemoryOptions(
@@ -467,6 +469,7 @@ export function setStyleAndTranslationMemoryOptions(
         translationMemory?: TranslationMemoryId | TranslationMemoryInfo;
         translationMemoryThreshold?: number;
     },
+    documentTranslationMemoryIds?: TranslationMemoryId[],
 ) {
     // A null option is unset, like undefined.
     if (options.styleRule !== undefined && options.styleRule !== null) {
@@ -506,8 +509,14 @@ export function setStyleAndTranslationMemoryOptions(
         }
     }
     if (options.translationMemoryThreshold !== undefined) {
-        if (options.translationMemory === undefined || options.translationMemory === null) {
-            throw new ArgumentError('translationMemoryThreshold requires translationMemory');
+        const hasSingle =
+            options.translationMemory !== undefined && options.translationMemory !== null;
+        if (!hasSingle && !documentTranslationMemoryIds?.length) {
+            throw new ArgumentError(
+                documentTranslationMemoryIds === undefined
+                    ? 'translationMemoryThreshold requires translationMemory'
+                    : 'translationMemoryThreshold requires translationMemory or translationMemoryIds',
+            );
         }
         if (options.translationMemoryThreshold < 0 || options.translationMemoryThreshold > 100) {
             throw new ArgumentError(
