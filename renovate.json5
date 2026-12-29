@@ -8,4 +8,11 @@
         // Runtime dependencies keep their ranges, npm consumers resolve them.
         ':pinOnlyDevDependencies',
     ],
+    packageRules: [
+        {
+            // nock 15 needs Node.js >= 22.20, but the offline tests also run on Node.js 18 and 20.
+            matchPackageNames: ['nock'],
+            allowedVersions: '<15',
+        },
+    ],
 }
