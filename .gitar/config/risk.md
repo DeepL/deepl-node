@@ -39,7 +39,7 @@ An MR is **Medium** risk when it does any of the following and nothing in the Hi
   method, a new option or a new response field.
 - Adds, removes or updates a dev dependency in `devDependencies` of `package.json`, changes
   `package-lock.json`, or changes `scripts` in `package.json`.
-- Changes the lint, format or test setup: `.eslintrc.js`, `.prettierrc`, `.prettierignore`,
+- Changes the lint, format or test setup: `eslint.config.mjs`, `.prettierrc`, `.prettierignore`,
   `jest.config.js`, `jest.setup.js`, `tsconfig-eslint.json`.
 - Changes `.gitlab-ci.yml` or `.github/workflows/**` outside the `publish to NPM` job, including
   a removed, skipped or weakened check.
