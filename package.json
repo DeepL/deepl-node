@@ -27,7 +27,7 @@
         "@eslint/js": "10.0.1",
         "@types/jest": "29.5.14",
         "@types/node": "18.19.130",
-        "dotenv": "16.6.1",
+        "dotenv": "18.0.10",
         "eslint": "10.17.0",
         "eslint-config-prettier": "10.2.0",
         "eslint-plugin-import-x": "4.20.5",
