@@ -15,13 +15,20 @@ import { makeAdminClient, makeDeeplClient, serverUrl } from './client';
 const handle = { documentId: 'doc-id', documentKey: 'doc-key' };
 const keyBody = { document_key: handle.documentKey };
 
-/** Returns an AbortController that aborts with the returned reason after the given delay. */
-function abortAfter(ms: number): { signal: AbortSignal; reason: Error } {
+/** Returns a signal and an abort function that aborts it with the returned reason. */
+function abortable(): { signal: AbortSignal; reason: Error; abort: () => void } {
     const controller = new AbortController();
     const reason = new Error('cancelled by caller');
     // The pinned @types/node does not declare the reason parameter; Node.js >= 17.2 supports it.
-    setTimeout(() => (controller.abort as (reason?: unknown) => void).call(controller, reason), ms);
-    return { signal: controller.signal, reason };
+    const abort = () => (controller.abort as (reason?: unknown) => void).call(controller, reason);
+    return { signal: controller.signal, reason, abort };
+}
+
+/** Returns a signal that aborts with the returned reason after the given delay. */
+function abortAfter(ms: number): { signal: AbortSignal; reason: Error } {
+    const { signal, reason, abort } = abortable();
+    setTimeout(abort, ms);
+    return { signal, reason };
 }
 
 /** An error body that sends one chunk, then the rest after the given delay. */
@@ -105,12 +112,19 @@ describe('signal option', () => {
         nock(serverUrl)
             .post('/v2/document')
             .reply(200, { document_id: handle.documentId, document_key: handle.documentKey });
-        nock(serverUrl).post('/v2/document/doc-id', keyBody).reply(200, { status: 'queued' });
+        // Aborts once the status check arrives rather than after a fixed delay: on a slow machine
+        // the upload alone can outlast the delay, leaving the status mock unused.
+        const { signal, reason, abort } = abortable();
+        nock(serverUrl)
+            .post('/v2/document/doc-id', keyBody)
+            .reply(200, () => {
+                abort();
+                return { status: 'queued' };
+            });
         const outputFile = path.join(
             fs.mkdtempSync(path.join(os.tmpdir(), 'deepl-node-')),
             'out.txt',
         );
-        const { signal, reason } = abortAfter(100);
 
         const error = await makeDeeplClient()
             .translateDocument(Buffer.from('Hello'), outputFile, null, 'de', {
