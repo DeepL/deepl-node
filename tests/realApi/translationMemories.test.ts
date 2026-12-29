@@ -8,6 +8,7 @@ import path from 'path';
 
 import { makeDeeplClient } from './client';
 import { getUniqueName } from './helpers';
+import { deleteStaleTranslationMemories, quotaRetryLimitMs, withQuotaRetry } from './quotaRetry';
 
 const exampleTmx =
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -18,8 +19,9 @@ const exampleTmx =
 
 // The import appears as a translation memory only after about a minute. The two job waits must
 // together stay below the test timeout, or jest abandons the test before it deletes the memory.
+// The timeout also leaves room for the wait while the shared account's quota of stored items is full.
 const jobTimeout = 120000;
-const importFlowTimeout = 300000;
+const importFlowTimeout = 300000 + quotaRetryLimitMs + 60000;
 
 describe('DeepLClient translation memories', () => {
     it(
@@ -30,10 +32,14 @@ describe('DeepLClient translation memories', () => {
             const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepl-node-tm-test-'));
             let translationMemoryId: string | undefined;
             try {
-                const created = await client.createTranslationMemoryImport(
-                    'example.tmx',
-                    Buffer.byteLength(exampleTmx),
-                    { displayName: name },
+                const created = await withQuotaRetry(
+                    () =>
+                        client.createTranslationMemoryImport(
+                            'example.tmx',
+                            Buffer.byteLength(exampleTmx),
+                            { displayName: name },
+                        ),
+                    () => deleteStaleTranslationMemories(client),
                 );
                 expect(created.jobId).toEqual(expect.any(String));
                 expect(created.uploadUrl).toEqual(expect.any(String));

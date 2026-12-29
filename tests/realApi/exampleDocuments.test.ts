@@ -8,13 +8,15 @@ import path from 'path';
 
 import { makeDeeplClient } from './client';
 import { getUniqueName } from './helpers';
+import { deleteStaleExampleDocuments, quotaRetryLimitMs, withQuotaRetry } from './quotaRetry';
 
 const exampleText =
     'Liebe Mitglieder,\n\nwir freuen uns, Ihnen den neuen Newsletter zu präsentieren. ' +
     'In dieser Ausgabe berichten wir über die Jahresversammlung und die kommenden Termine.\n';
 
 const jobTimeout = 180000;
-const importFlowTimeout = 240000;
+// Leaves room for the wait while the shared account's quota of stored items is full.
+const importFlowTimeout = 240000 + quotaRetryLimitMs + 60000;
 
 describe('DeepLClient example documents', () => {
     it(
@@ -27,10 +29,14 @@ describe('DeepLClient example documents', () => {
             fs.writeFileSync(inputPath, exampleText);
             let exampleDocumentId: string | undefined;
             try {
-                const job = await client.importExampleDocumentFromFilepath(inputPath, {
-                    displayName: name,
-                    timeoutMs: jobTimeout,
-                });
+                const job = await withQuotaRetry(
+                    () =>
+                        client.importExampleDocumentFromFilepath(inputPath, {
+                            displayName: name,
+                            timeoutMs: jobTimeout,
+                        }),
+                    () => deleteStaleExampleDocuments(client),
+                );
                 exampleDocumentId = job.exampleDocumentId;
                 expect(job.status).toBe('completed');
                 expect(exampleDocumentId).toEqual(expect.any(String));

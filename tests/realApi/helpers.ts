@@ -4,6 +4,8 @@
 
 import { randomBytes } from 'crypto';
 
+import { namePrefix } from './quotaRetry';
+
 const runId = (() => {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -16,7 +18,7 @@ const runId = (() => {
 
 /** Name for a resource created by this test run, e.g. sdktest-node-202610151530-k3f9qz-glossary. */
 export function getUniqueName(label: string): string {
-    return `sdktest-node-${runId}-${label}`;
+    return `${namePrefix}${runId}-${label}`;
 }
 
 // Real-API flow tests poll jobs that take a minute or more

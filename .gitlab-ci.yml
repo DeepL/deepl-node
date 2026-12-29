@@ -176,9 +176,11 @@ test_offline_manual:
         - if: $CI_PIPELINE_SOURCE != "schedule"
 
 # Every endpoint once against the real API; no retry, as a retry repeats every request.
+# The timeout leaves room for tests that wait up to 10 minutes while the shared account's item quota is full.
 .test_real_api_base:
     stage: test
     extends: .test
+    timeout: 45m
     variables:
         KUBERNETES_MEMORY_LIMIT: 8Gi
     image: node:24-alpine
