@@ -55,7 +55,7 @@ export class GlossaryEntries {
      * @param overwrite If false, throw an error if the source entry already exists.
      */
     public add(source: string, target: string, overwrite = false) {
-        if (!overwrite && source in this.implEntries) {
+        if (!overwrite && Object.prototype.hasOwnProperty.call(this.implEntries, source)) {
             throw new DeepLError(`Duplicate source term '${source}'`);
         }
         this.implEntries[source] = target;

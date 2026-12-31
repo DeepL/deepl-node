@@ -245,6 +245,30 @@ describe('DeepLClient.getMultilingualGlossaryDictionaryEntries', () => {
         expect(dictionary.entries.entries()).toEqual({ Apple: 'Apfel', Banana: 'Banane' });
     });
 
+    it('parses source terms that are also names of Object.prototype members', async () => {
+        nock(serverUrl)
+            .get('/v3/glossaries/g-1/entries')
+            .query(true)
+            .reply(200, {
+                dictionaries: [
+                    {
+                        source_lang: 'en',
+                        target_lang: 'de',
+                        entries: 'constructor\tKonstruktor\ntoString\ttoString',
+                        entries_format: 'tsv',
+                    },
+                ],
+            });
+
+        const dictionary = await makeDeeplClient().getMultilingualGlossaryDictionaryEntries(
+            'g-1',
+            'en',
+            'de',
+        );
+
+        expect(dictionary.entries.toTsv()).toBe('constructor\tKonstruktor\ntoString\ttoString');
+    });
+
     it('throws NotFoundError when the response has no dictionary', async () => {
         nock(serverUrl)
             .get('/v3/glossaries/g-1/entries')
